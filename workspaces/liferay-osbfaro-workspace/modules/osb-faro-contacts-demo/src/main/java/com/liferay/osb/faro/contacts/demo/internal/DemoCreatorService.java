@@ -171,7 +171,7 @@ public abstract class DemoCreatorService {
 		}
 
 		FaroSubscriptionDisplay faroSubscriptionDisplay =
-			new FaroSubscriptionDisplay(osbAccountEntry);
+			FaroSubscriptionDisplay.create(osbAccountEntry);
 
 		faroSubscriptionDisplay.setBatchSegmentsLimit(100);
 		faroSubscriptionDisplay.setEventAnalysisLimit(100);
@@ -274,9 +274,9 @@ public abstract class DemoCreatorService {
 
 		Results<Individual> individualResults =
 			contactsEngineClient.getIndividuals(
-				faroProject, null, null, null, channel.getId(), null, null,
-				null, false, null, null, null, null, null, null, null, null, 1,
-				0, null);
+				faroProject, null, null, null, null, channel.getId(), null,
+				null, null, false, null, null, null, null, null, null, null,
+				null, 1, 0, null);
 
 		if (individualResults.getTotal() > 0) {
 			return true;

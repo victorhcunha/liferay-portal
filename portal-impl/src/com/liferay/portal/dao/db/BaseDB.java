@@ -1449,21 +1449,21 @@ public abstract class BaseDB implements DB {
 
 		String indexesSQLLowerCase = StringUtil.toLowerCase(indexesSQL);
 
-		String[] lines = StringUtil.splitLines(indexesSQL);
-
 		Set<String> indexNames = new HashSet<>();
 
-		for (String line : lines) {
-			if (Validator.isNull(line)) {
-				continue;
-			}
+		com.liferay.petra.string.StringUtil.forEachLine(
+			indexesSQL.trim(),
+			line -> {
+				if (Validator.isNull(line)) {
+					return;
+				}
 
-			IndexMetadata indexMetadata =
-				IndexMetadataFactoryUtil.createIndexMetadata(line);
+				IndexMetadata indexMetadata =
+					IndexMetadataFactoryUtil.createIndexMetadata(line);
 
-			indexNames.add(
-				StringUtil.toLowerCase(indexMetadata.getIndexName()));
-		}
+				indexNames.add(
+					StringUtil.toLowerCase(indexMetadata.getIndexName()));
+			});
 
 		for (Index index : indexes) {
 			String indexNameUpperCase = StringUtil.toUpperCase(
@@ -1708,16 +1708,13 @@ public abstract class BaseDB implements DB {
 			_log.debug("Adding indexes");
 		}
 
-		try (UnsyncBufferedReader unsyncBufferedReader =
-				new UnsyncBufferedReader(new UnsyncStringReader(indexesSQL))) {
+		ThrowableCollector throwableCollector = new ThrowableCollector();
 
-			String sql = null;
-
-			ThrowableCollector throwableCollector = new ThrowableCollector();
-
-			while ((sql = unsyncBufferedReader.readLine()) != null) {
+		com.liferay.petra.string.StringUtil.forEachLine(
+			indexesSQL,
+			sql -> {
 				if (Validator.isNull(sql)) {
-					continue;
+					return;
 				}
 
 				int y = sql.indexOf(" on ");
@@ -1727,7 +1724,7 @@ public abstract class BaseDB implements DB {
 				String indexName = sql.substring(x + 1, y);
 
 				if (validIndexNames.contains(indexName)) {
-					continue;
+					return;
 				}
 
 				if (_log.isInfoEnabled()) {
@@ -1749,10 +1746,9 @@ public abstract class BaseDB implements DB {
 						_log.warn(exception.getMessage() + ": " + sql);
 					}
 				}
-			}
+			});
 
-			throwableCollector.rethrow();
-		}
+		throwableCollector.rethrow();
 	}
 
 	private String _applyMaxStringIndexLengthLimitation(String template) {
@@ -1774,24 +1770,17 @@ public abstract class BaseDB implements DB {
 			return matcher.replaceAll("$1");
 		}
 
-		StringBuffer sb = new StringBuffer();
+		return matcher.replaceAll(
+			matchResult -> {
+				int length = Integer.valueOf(matchResult.group(2));
 
-		while (matcher.find()) {
-			int length = Integer.valueOf(matcher.group(2));
+				if (length > stringIndexMaxLength) {
+					return limitColumnLength(
+						matchResult.group(1), stringIndexMaxLength);
+				}
 
-			if (length > stringIndexMaxLength) {
-				matcher.appendReplacement(
-					sb,
-					limitColumnLength(matcher.group(1), stringIndexMaxLength));
-			}
-			else {
-				matcher.appendReplacement(sb, matcher.group(1));
-			}
-		}
-
-		matcher.appendTail(sb);
-
-		return sb.toString();
+				return matchResult.group(1);
+			});
 	}
 
 	private List<Index> _getIndexes(Connection connection, String tableName)

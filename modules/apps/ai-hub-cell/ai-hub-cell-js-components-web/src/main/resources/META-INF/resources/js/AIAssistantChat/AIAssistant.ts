@@ -13,7 +13,12 @@ export type AIAssistantPresentation = 'dropdown' | 'sidebar';
 export interface AIAssistantOpenCommand {
 	anchorId?: string;
 	chatbotExternalReferenceCode?: string;
+	containerId?: string;
 	context?: ChatContext;
+
+	// Setting it, even to false, remembers the user's choice per trigger
+
+	defaultExpanded?: boolean;
 	enableFreeFormCategorization?: boolean;
 	getContext?: () => ChatContext;
 	greeting?: string;
@@ -30,12 +35,15 @@ export interface AIAssistantOpenCommand {
 
 interface AIAssistantState {
 	command: AIAssistantOpenCommand | null;
+	expanded: boolean;
 }
 
 type Listener = (state: AIAssistantState) => void;
 
 interface AIAssistantSingleton {
+	defaultCommands: Map<string, AIAssistantOpenCommand>;
 	eventBound: boolean;
+	expandedPreferences: Map<string, boolean>;
 	hostMounted: boolean;
 	listeners: Set<Listener>;
 	state: AIAssistantState;
@@ -61,10 +69,12 @@ function getSingleton(): AIAssistantSingleton {
 
 	if (!singleton) {
 		singleton = {
+			defaultCommands: new Map(),
 			eventBound: false,
+			expandedPreferences: new Map(),
 			hostMounted: false,
 			listeners: new Set(),
-			state: {command: null},
+			state: {command: null, expanded: false},
 		};
 
 		globalScope[GLOBAL_KEY] = singleton;
@@ -105,7 +115,7 @@ export function releaseHost(): void {
 	const singleton = getSingleton();
 
 	singleton.hostMounted = false;
-	singleton.state = {command: null};
+	singleton.state = {command: null, expanded: false};
 }
 
 export function close(): void {
@@ -115,9 +125,25 @@ export function close(): void {
 		return;
 	}
 
-	singleton.state = {command: null};
+	singleton.state = {...singleton.state, command: null};
 
 	emit();
+}
+
+export function getDefaultCommandKey(): string {
+	return getDefaultCommand()?.triggerId ?? '';
+}
+
+export function getDefaultCommand(): AIAssistantOpenCommand | null {
+	const commands = Array.from(getSingleton().defaultCommands.values());
+
+	return (
+		commands
+			.reverse()
+			.find(({context, getContext}) => context || getContext) ??
+		commands[0] ??
+		null
+	);
 }
 
 export function getState(): AIAssistantState {
@@ -127,11 +153,45 @@ export function getState(): AIAssistantState {
 export function open(command: AIAssistantOpenCommand): void {
 	const singleton = getSingleton();
 
-	singleton.state = {command};
+	const {defaultExpanded = false, triggerId} = command;
+
+	singleton.state = {
+		command,
+		expanded:
+			singleton.expandedPreferences.get(triggerId) ?? defaultExpanded,
+	};
 
 	ensureHost();
 
 	emit();
+}
+
+export function registerDefaultCommand(command: AIAssistantOpenCommand): void {
+	const previousKey = getDefaultCommandKey();
+
+	getSingleton().defaultCommands.set(command.triggerId, command);
+
+	if (getDefaultCommandKey() !== previousKey) {
+		emit();
+	}
+}
+
+export function setExpanded(expanded: boolean): void {
+	const singleton = getSingleton();
+
+	const {command} = singleton.state;
+
+	if (command && command.defaultExpanded !== undefined) {
+		singleton.expandedPreferences.set(command.triggerId, expanded);
+	}
+
+	singleton.state = {...singleton.state, expanded};
+
+	emit();
+}
+
+export function unregisterDefaultCommand(triggerId: string): void {
+	getSingleton().defaultCommands.delete(triggerId);
 }
 
 export function subscribe(listener: Listener): () => void {
@@ -154,4 +214,4 @@ if (!singleton.eventBound) {
 	});
 }
 
-export default {close, ensureHost, getState, open, subscribe};
+export default {close, ensureHost, getState, open, setExpanded, subscribe};

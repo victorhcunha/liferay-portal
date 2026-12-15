@@ -10,6 +10,7 @@ import com.liferay.osb.faro.engine.client.model.Account;
 import com.liferay.osb.faro.engine.client.model.AccountDetails;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycle;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetric;
+import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetricDefinition;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageMetric;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageTransition;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStatus;
@@ -30,14 +31,17 @@ import com.liferay.osb.faro.engine.client.model.AssetSummaryTag;
 import com.liferay.osb.faro.engine.client.model.AssetSummaryType;
 import com.liferay.osb.faro.engine.client.model.AssetSummaryVocabulary;
 import com.liferay.osb.faro.engine.client.model.Author;
+import com.liferay.osb.faro.engine.client.model.BigQueryPrice;
 import com.liferay.osb.faro.engine.client.model.BlockedKeyword;
 import com.liferay.osb.faro.engine.client.model.Campaign;
 import com.liferay.osb.faro.engine.client.model.CampaignMetric;
+import com.liferay.osb.faro.engine.client.model.CampaignName;
 import com.liferay.osb.faro.engine.client.model.CatalogField;
 import com.liferay.osb.faro.engine.client.model.Channel;
 import com.liferay.osb.faro.engine.client.model.ChannelDataSource;
 import com.liferay.osb.faro.engine.client.model.Credentials;
 import com.liferay.osb.faro.engine.client.model.DataSource;
+import com.liferay.osb.faro.engine.client.model.DataSourceEntity;
 import com.liferay.osb.faro.engine.client.model.DataSourceFieldCatalogEntry;
 import com.liferay.osb.faro.engine.client.model.DataSourceProgress;
 import com.liferay.osb.faro.engine.client.model.DataSourceUsageMetric;
@@ -82,6 +86,11 @@ public interface ContactsEngineClient {
 		FaroProject faroProject, AccountLifecycle accountLifecycle,
 		String channelId, long userId);
 
+	public AccountLifecycleMetricDefinition addAccountLifecycleMetricDefinition(
+		FaroProject faroProject,
+		AccountLifecycleMetricDefinition accountLifecycleMetricDefinition,
+		String channelId, long userId);
+
 	public Results<BlockedKeyword> addBlockedKeywords(
 		FaroProject faroProject, List<String> keywords);
 
@@ -97,12 +106,16 @@ public interface ContactsEngineClient {
 		String collectionName, List<Map<String, Object>> objects);
 
 	public DataSource addDataSource(
-		FaroProject faroProject, Credentials credentials, Author author,
-		String name, String url, Provider provider, Event event, String status);
+		FaroProject faroProject, String authScheme, Credentials credentials,
+		Author author, String name, String url, Provider provider,
+		List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String status);
 
 	public DataSource addDataSource(
-		FaroProject faroProject, Credentials credentials, long userId,
-		String name, String url, Provider provider, Event event, String status);
+		FaroProject faroProject, String authScheme, Credentials credentials,
+		long userId, String name, String url, Provider provider,
+		List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String status);
 
 	public FieldMapping addFieldMapping(
 		FaroProject faroProject, String context,
@@ -139,6 +152,14 @@ public interface ContactsEngineClient {
 
 	public void clearChannel(
 		FaroProject faroProject, FaroUser faroUser, List<String> ids);
+
+	public void deleteAccountLifecycle(FaroProject faroProject, String id)
+		throws FaroEngineClientException;
+
+	public void deleteAccountLifecycleMetricDefinition(
+			FaroProject faroProject, String id,
+			String replacementAccountLifecycleMetricId)
+		throws FaroEngineClientException;
 
 	public void deleteBlockedKeywords(FaroProject faroProject, List<String> ids)
 		throws FaroEngineClientException;
@@ -215,6 +236,11 @@ public interface ContactsEngineClient {
 			String query, int cur, int delta, String sortString)
 		throws FaroEngineClientException;
 
+	public List<AccountLifecycleMetricDefinition>
+			getAccountLifecycleMetricDefinitions(
+				FaroProject faroProject, Long channelId, String source)
+		throws FaroEngineClientException;
+
 	public List<AccountLifecycleMetric> getAccountLifecycleMetrics(
 			FaroProject faroProject, String country, String id, String industry)
 		throws FaroEngineClientException;
@@ -244,26 +270,27 @@ public interface ContactsEngineClient {
 		throws FaroEngineClientException;
 
 	public List<AccountMetric> getAccountMetrics(
-		FaroProject faroProject, Long channelId);
+		FaroProject faroProject, String campaignId, Long channelId);
 
 	public Results<AccountName> getAccountNames(
 		FaroProject faroProject, String assetId, String assetTitle,
-		String assetType, Long channelId, String keywords, String rangeEnd,
-		Integer rangeKey, String rangeStart, int page, int pageSize);
+		String assetType, Boolean campaignTouched, Long channelId,
+		String keywords, String rangeEnd, Integer rangeKey, String rangeStart,
+		int page, int pageSize);
 
 	public List<Metric> getAccountOverviewMetrics(
 			FaroProject faroProject, Long channelId, String id)
 		throws FaroEngineClientException;
 
 	public Results<Account> getAccounts(
-		FaroProject faroProject, String accountLifecycleId, String channelId,
-		String filterString, boolean includeAnonymousUsers, String query,
-		String rangeEnd, Integer rangeKey, String rangeStart, String segmentId,
-		int cur, int delta, String sortString);
-
-	public Results<Account> getAccounts(
 		FaroProject faroProject, String channelId, String filterString,
 		String query, int cur, int delta, String sortString);
+
+	public Results<Account> getAccounts(
+		FaroProject faroProject, String accountLifecycleId, String campaignId,
+		String channelId, String filterString, boolean includeAnonymousUsers,
+		String query, String rangeEnd, Integer rangeKey, String rangeStart,
+		String segmentId, int cur, int delta, String sortString);
 
 	public List<AcquisitionParameter> getAcquisitionParameters(
 		FaroProject faroProject, String channelId);
@@ -341,6 +368,8 @@ public interface ContactsEngineClient {
 
 	public DataSource getAvailableTokenDataSource(FaroProject faroProject);
 
+	public BigQueryPrice getBigQueryPrice(FaroProject faroProject);
+
 	public BlockedKeyword getBlockedKeyword(FaroProject faroProject, String id);
 
 	public Results<BlockedKeyword> getBlockedKeywords(
@@ -359,16 +388,26 @@ public interface ContactsEngineClient {
 			String rangeStart, String sortString, int cur, int delta)
 		throws FaroEngineClientException;
 
+	public List<AcquisitionParameter> getCampaignAcquisitionParameters(
+			FaroProject faroProject, long channelId, String id, String rangeEnd,
+			Integer rangeKey, String rangeStart)
+		throws FaroEngineClientException;
+
 	public Results<Individual> getCampaignIndividuals(
-			FaroProject faroProject, long channelId, String id, String query,
-			String rangeEnd, Integer rangeKey, String rangeStart,
-			String sortString, int cur, int delta)
+			FaroProject faroProject, String accountIds, long channelId,
+			String id, String query, String rangeEnd, Integer rangeKey,
+			String rangeStart, String sortString, int cur, int delta)
 		throws FaroEngineClientException;
 
 	public List<CampaignMetric> getCampaignMetrics(
 			FaroProject faroProject, String accountIds, long channelId,
-			String rangeEnd, Integer rangeKey, String rangeStart)
+			String rangeEnd, Integer rangeKey, String rangeStart,
+			String selectedMetrics)
 		throws FaroEngineClientException;
+
+	public Results<CampaignName> getCampaignNames(
+		FaroProject faroProject, Long channelId, String query, int cur,
+		int delta);
 
 	public Results<Campaign> getCampaigns(
 		FaroProject faroProject, long channelId, String filterString,
@@ -391,10 +430,18 @@ public interface ContactsEngineClient {
 		FaroProject faroProject, int cur, int delta, List<String> ids,
 		List<OrderByField> orderByFields);
 
+	public Map<String, Object> getConnector(
+		FaroProject faroProject, String providerType);
+
+	public List<Map<String, Object>> getConnectors(FaroProject faroProject);
+
 	public long getDXPUsersCount(FaroProject faroProject, String id);
 
 	public DataSource getDataSource(FaroProject faroProject, String id)
 		throws FaroEngineClientException;
+
+	public List<DataSourceEntity> getDataSourceEntities(
+		FaroProject faroProject, String id);
 
 	public Map<String, List<DataSourceFieldCatalogEntry>>
 		getDataSourceFieldCatalogEntries(
@@ -405,6 +452,9 @@ public interface ContactsEngineClient {
 				FaroProject faroProject, String entityType, String filterString,
 				String id, String search, int cur, int delta, String sortString)
 		throws FaroEngineClientException;
+
+	public Map<String, Object> getDataSourceInputs(
+		FaroProject faroProject, String id);
 
 	public long getDataSourceMetricsAccountsCount(
 		FaroProject faroProject, String dataSourceId);
@@ -497,6 +547,11 @@ public interface ContactsEngineClient {
 		FaroProject faroProject, String displayName);
 
 	public Results<IndividualSegment> getIndividualIndividualSegments(
+		FaroProject faroProject, String channelId,
+		List<String> excludedChannelIds, String individualId, String query,
+		String status, int cur, int delta, List<OrderByField> orderByFields);
+
+	public Results<IndividualSegment> getIndividualIndividualSegments(
 		FaroProject faroProject, String channelId, String individualId,
 		String query, String status, int cur, int delta,
 		List<OrderByField> orderByFields);
@@ -546,12 +601,13 @@ public interface ContactsEngineClient {
 
 	public Results<Individual> getIndividuals(
 		FaroProject faroProject, String accountId, List<String> accountTypes,
-		String activityStatus, String channelId, String dataSourceId,
-		List<String> fields, String filterString, boolean includeAnonymousUsers,
-		String individualSegmentId, List<String> individualTypes,
-		String interestName, String notIndividualSegmentId, String query,
-		String rangeEnd, Integer rangeKey, String rangeStart, int cur,
-		int delta, List<OrderByField> orderByFields);
+		String activityStatus, String campaignId, String channelId,
+		String dataSourceId, List<String> fields, String filterString,
+		boolean includeAnonymousUsers, String individualSegmentId,
+		List<String> individualTypes, String interestName,
+		String notIndividualSegmentId, String query, String rangeEnd,
+		Integer rangeKey, String rangeStart, int cur, int delta,
+		List<OrderByField> orderByFields);
 
 	public Results<Individual> getIndividualsByIndividualSegment(
 		FaroProject faroProject, String individualSegmentsId, String query,
@@ -632,6 +688,11 @@ public interface ContactsEngineClient {
 			OutputStream outputStream)
 		throws Exception;
 
+	public List<Campaign> getTopCampaigns(
+			FaroProject faroProject, long channelId, String filterString,
+			String rangeEnd, Integer rangeKey, String rangeStart, int size)
+		throws FaroEngineClientException;
+
 	public Results<IndividualSegment> getUnassignedIndividualSegments(
 		FaroProject faroProject, int cur, int delta,
 		List<OrderByField> orderByFields);
@@ -640,7 +701,10 @@ public interface ContactsEngineClient {
 		throws Exception;
 
 	public AccountLifecycle patchAccountLifecycle(
-		FaroProject faroProject, String id, Boolean defaultAccountLifecycle);
+		FaroProject faroProject, String id,
+		List<AccountLifecycleMetricDefinition>
+			accountLifecycleMetricDefinitions,
+		Boolean defaultAccountLifecycle, long userId);
 
 	public Channel patchChannel(
 		FaroProject faroProject, String id, String name);
@@ -650,9 +714,10 @@ public interface ContactsEngineClient {
 		List<Map<String, String>> groups);
 
 	public DataSource patchDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
-		long userId);
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String name, Provider provider,
+		String status, String url, long userId);
 
 	public FieldMapping patchFieldMapping(
 		FaroProject faroProject, String id, String dataSourceId,
@@ -669,15 +734,21 @@ public interface ContactsEngineClient {
 		throws Exception;
 
 	public DataSource reconnectDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
-		long userId);
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, Event event, Map<String, String> inputs,
+		String name, Provider provider, String status, String url, long userId);
 
 	public void setEngineURL(String engineURL);
 
 	public AccountLifecycle updateAccountLifecycle(
 		FaroProject faroProject, AccountLifecycle accountLifecycle,
 		long userId);
+
+	public AccountLifecycleMetricDefinition
+		updateAccountLifecycleMetricDefinition(
+			FaroProject faroProject,
+			AccountLifecycleMetricDefinition accountLifecycleMetricDefinition,
+			long userId);
 
 	public AccountLifecycle updateAccountLifecycleStageRule(
 		FaroProject faroProject, String filterMetadata, String filterString,
@@ -687,9 +758,13 @@ public interface ContactsEngineClient {
 		throws Exception;
 
 	public DataSource updateDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
-		long userId);
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String name, Provider provider,
+		String status, String url, long userId);
+
+	public void updateDataSourceEntities(
+		FaroProject faroProject, String id, List<DataSourceEntity> entities);
 
 	public void updateDataSourceFieldSelection(
 		FaroProject faroProject, String id,

@@ -24,6 +24,7 @@ import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.Website;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
@@ -73,6 +74,8 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
  * @author Danny Situ
@@ -127,6 +130,48 @@ public class UserServiceTest {
 	}
 
 	@Test
+	public void testAddOrUpdateUser() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			Contact contact = user.getContact();
+
+			Calendar calendar = CalendarFactoryUtil.getCalendar();
+
+			calendar.setTime(contact.getBirthday());
+
+			String password = RandomTestUtil.randomString();
+
+			Assert.assertThrows(
+				UserPasswordException.MustNotBeNull.class,
+				() -> _userService.addOrUpdateUser(
+					user.getExternalReferenceCode(), user.getUserId(),
+					user.getCompanyId(), false, password, password, false,
+					user.getScreenName(), user.getEmailAddress(),
+					user.getLocale(), user.getFirstName(), user.getMiddleName(),
+					user.getLastName(), contact.getPrefixListTypeId(),
+					contact.getSuffixListTypeId(), contact.isMale(),
+					calendar.get(Calendar.MONTH),
+					calendar.get(Calendar.DAY_OF_MONTH),
+					calendar.get(Calendar.YEAR), user.getJobTitle(), null, null,
+					null, null, false, new ServiceContext()));
+
+			_userService.addOrUpdateUser(
+				user.getExternalReferenceCode(), user.getUserId(),
+				user.getCompanyId(), false, null, null, false,
+				user.getScreenName(), user.getEmailAddress(), user.getLocale(),
+				user.getFirstName(), user.getMiddleName(), user.getLastName(),
+				contact.getPrefixListTypeId(), contact.getSuffixListTypeId(),
+				contact.isMale(), calendar.get(Calendar.MONTH),
+				calendar.get(Calendar.DAY_OF_MONTH),
+				calendar.get(Calendar.YEAR), user.getJobTitle(), null, null,
+				null, null, false, new ServiceContext());
+		}
+	}
+
+	@Test
 	public void testAddOrganizationUsers() throws Exception {
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
 
@@ -165,6 +210,48 @@ public class UserServiceTest {
 				organization.getOrganizationId());
 
 			Assert.assertEquals(user2.getUserId(), userIds[0]);
+		}
+	}
+
+	@Test
+	public void testAddUser() throws Exception {
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_userLocalService.getGuestUser(TestPropsValues.getCompanyId()));
+			SafeCloseable safeCloseable =
+				PrefsPropsTestUtil.swapWithSafeCloseable(
+					TestPropsValues.getCompanyId(),
+					PropsKeys.COMPANY_SECURITY_STRANGERS,
+					Boolean.FALSE.toString())) {
+
+			ServiceContext serviceContext = new ServiceContext();
+
+			serviceContext.setAttribute("anonymousUser", Boolean.TRUE);
+
+			try {
+				_addUser(serviceContext);
+
+				Assert.fail();
+			}
+			catch (PrincipalException.MustHavePermission principalException) {
+				Assert.assertArrayEquals(
+					new String[] {
+						ActionKeys.ADD_USER, ActionKeys.ASSIGN_MEMBERS
+					},
+					principalException.actionId);
+			}
+
+			serviceContext = new ServiceContext();
+
+			MockHttpServletRequest mockHttpServletRequest =
+				new MockHttpServletRequest();
+
+			mockHttpServletRequest.setAttribute("anonymousUser", Boolean.TRUE);
+
+			serviceContext.setRequest(mockHttpServletRequest);
+
+			User user = _addUser(serviceContext);
+
+			Assert.assertNotNull(_userLocalService.fetchUser(user.getUserId()));
 		}
 	}
 
@@ -371,12 +458,12 @@ public class UserServiceTest {
 			Assert.assertThrows(
 				UserPasswordException.MustMatchCurrentPassword.class,
 				() -> _updateUser(
-					newPassword, RandomTestUtil.randomString(),
+					newPassword, RandomTestUtil.randomString(), null,
 					user.getUserId()));
 
-			_updateUser(newPassword, password, user.getUserId());
+			_updateUser(newPassword, password, null, user.getUserId());
 
-			_updateUser(null, null, user.getUserId());
+			_updateUser(null, null, null, user.getUserId());
 		}
 
 		_userLocalService.updateEmailAddressVerified(user.getUserId(), false);
@@ -400,7 +487,8 @@ public class UserServiceTest {
 		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
 				TestPropsValues.getUser())) {
 
-			_updateUser(RandomTestUtil.randomString(), null, user.getUserId());
+			_updateUser(
+				RandomTestUtil.randomString(), null, null, user.getUserId());
 		}
 	}
 
@@ -443,8 +531,54 @@ public class UserServiceTest {
 		}
 	}
 
+	@Test
+	public void testUpdateUser() throws Exception {
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		User organizationAdminUser = UserTestUtil.addOrganizationAdminUser(
+			organization);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				organizationAdminUser)) {
+
+			User user1 = UserTestUtil.addUser();
+
+			_userLocalService.addOrganizationUser(
+				organization.getOrganizationId(), user1.getUserId());
+
+			_updateUser(
+				null, null, new long[] {organization.getOrganizationId()},
+				user1.getUserId());
+
+			User user2 = UserTestUtil.addUser();
+
+			Assert.assertThrows(
+				PrincipalException.class,
+				() -> _updateUser(
+					RandomTestUtil.randomString(), null,
+					new long[] {organization.getOrganizationId()},
+					user2.getUserId()));
+
+			Assert.assertFalse(
+				_userLocalService.hasOrganizationUser(
+					organization.getOrganizationId(), user2.getUserId()));
+		}
+	}
+
+	private User _addUser(ServiceContext serviceContext) throws Exception {
+		return _userService.addUser(
+			TestPropsValues.getCompanyId(), true, StringPool.BLANK,
+			StringPool.BLANK, true, StringPool.BLANK,
+			RandomTestUtil.randomString() + "@example.com",
+			LocaleUtil.getDefault(), RandomTestUtil.randomString(),
+			StringPool.BLANK, RandomTestUtil.randomString(), 0, 0, true,
+			Calendar.JANUARY, 1, 1970, StringPool.BLANK, null, null, null, null,
+			false, serviceContext);
+	}
+
 	private User _updateUser(
-			String newPassword, String oldPassword, long userId)
+			String newPassword, String oldPassword, long[] organizationIds,
+			long userId)
 		throws Exception {
 
 		User user = _userLocalService.getUser(userId);
@@ -466,7 +600,7 @@ public class UserServiceTest {
 			calendar.get(Calendar.DAY_OF_MONTH), calendar.get(Calendar.YEAR),
 			contact.getSmsSn(), contact.getFacebookSn(), contact.getJabberSn(),
 			contact.getSkypeSn(), contact.getTwitterSn(), user.getJobTitle(),
-			null, null, null, null, null, new ServiceContext());
+			null, organizationIds, null, null, null, new ServiceContext());
 	}
 
 	@Inject

@@ -10,6 +10,7 @@ import com.liferay.depot.model.DepotAppCustomization;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotAppCustomizationLocalService;
 import com.liferay.depot.service.DepotEntryLocalService;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.portal.kernel.workflow.WorkflowHandlerVisibleFilter;
@@ -19,11 +20,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import org.osgi.framework.BundleContext;
-import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -146,40 +145,39 @@ public class DepotApplicationController {
 	}
 
 	@Activate
-	protected void activate(
-		BundleContext bundleContext, Map<String, Object> properties) {
+	protected void activate(BundleContext bundleContext) {
+		_serviceTrackerMap = _activationScope.add(
+			ServiceTrackerMapFactory.openSingleValueMap(
+				bundleContext, DepotApplication.class, null,
+				(serviceReference, emitter) -> {
+					DepotApplication depotApplication =
+						bundleContext.getService(serviceReference);
 
-		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext, DepotApplication.class, null,
-			(serviceReference, emitter) -> {
-				DepotApplication depotApplication = bundleContext.getService(
-					serviceReference);
+					emitter.emit(depotApplication.getPortletId());
 
-				emitter.emit(depotApplication.getPortletId());
+					bundleContext.ungetService(serviceReference);
+				}));
 
-				bundleContext.ungetService(serviceReference);
-			});
+		_activationScope.add(
+			bundleContext.registerService(
+				WorkflowHandlerVisibleFilter.class,
+				(workflowHandler, group) -> {
+					if (!group.isDepot() ||
+						isClassNameEnabled(
+							workflowHandler.getClassName(),
+							group.getGroupId())) {
 
-		_serviceRegistration = bundleContext.registerService(
-			WorkflowHandlerVisibleFilter.class,
-			(workflowHandler, group) -> {
-				if (!group.isDepot() ||
-					isClassNameEnabled(
-						workflowHandler.getClassName(), group.getGroupId())) {
+						return workflowHandler.isVisible(group);
+					}
 
-					return workflowHandler.isVisible(group);
-				}
-
-				return false;
-			},
-			null);
+					return false;
+				},
+				null));
 	}
 
 	@Deactivate
 	protected void deactivate() {
-		_serviceRegistration.unregister();
-
-		_serviceTrackerMap.close();
+		_activationScope.close();
 	}
 
 	private boolean _isTrashEnabled(long depotEntryId) {
@@ -199,6 +197,8 @@ public class DepotApplicationController {
 		return true;
 	}
 
+	private final ActivationScope _activationScope = new ActivationScope();
+
 	@Reference
 	private DepotAppCustomizationLocalService
 		_depotAppCustomizationLocalService;
@@ -206,7 +206,6 @@ public class DepotApplicationController {
 	@Reference
 	private DepotEntryLocalService _depotEntryLocalService;
 
-	private ServiceRegistration<?> _serviceRegistration;
 	private ServiceTrackerMap<String, DepotApplication> _serviceTrackerMap;
 
 }

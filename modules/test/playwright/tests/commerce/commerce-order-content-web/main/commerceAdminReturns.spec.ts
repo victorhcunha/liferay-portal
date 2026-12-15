@@ -8,7 +8,6 @@ import {expect, mergeTests} from '@playwright/test';
 import {apiHelpersTest} from '../../../../fixtures/apiHelpersTest';
 import {commercePagesTest} from '../../../../fixtures/commercePagesTest';
 import {dataApiHelpersTest} from '../../../../fixtures/dataApiHelpersTest';
-import {featureFlagsTest} from '../../../../fixtures/featureFlagsTest';
 import {loginTest} from '../../../../fixtures/loginTest';
 import performLogin, {performLogout} from '../../../../utils/performLogin';
 import {commerceReturnSetUp, miniumSetUp} from '../../utils/commerce';
@@ -17,9 +16,6 @@ export const test = mergeTests(
 	apiHelpersTest,
 	commercePagesTest,
 	dataApiHelpersTest,
-	featureFlagsTest({
-		'LPD-10562': {enabled: true},
-	}),
 	loginTest()
 );
 
@@ -98,6 +94,53 @@ test('LPD-32524 Returns admin page shows comments for return items', async ({
 		commerceAdminReturnsPage.returnItemsCommentInput
 	).toBeVisible();
 });
+
+test(
+	'Returns admin page displays the return item unit of measure as text',
+	{tag: '@LPD-119554'},
+	async ({apiHelpers, commerceAdminReturnsPage}) => {
+		const unitOfMeasureKey = 'x<img src=x onerror=window.__xss=1>';
+
+		const {commerceReturn} = await commerceReturnSetUp(
+			apiHelpers,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			unitOfMeasureKey
+		);
+
+		await test.step('Open the return item', async () => {
+			await commerceAdminReturnsPage.goto();
+
+			await (
+				await commerceAdminReturnsPage.tableRowLink({
+					colIndex: 1,
+					rowValue: commerceReturn.id,
+				})
+			).click();
+
+			await commerceAdminReturnsPage.returnActionsButton.click();
+
+			await expect(
+				commerceAdminReturnsPage.returnActionsEditButton
+			).toBeVisible();
+
+			await commerceAdminReturnsPage.returnActionsEditButton.click();
+		});
+
+		await test.step('Check the unit of measure', async () => {
+			await expect(
+				commerceAdminReturnsPage.returnItemUnitOfMeasure
+			).toHaveText(unitOfMeasureKey);
+			await expect(
+				commerceAdminReturnsPage.returnItemUnitOfMeasure.locator('img')
+			).toHaveCount(0);
+		});
+	}
+);
 
 test('LPD-34670 Returns Manager can view and edit returns in returns admin page', async ({
 	apiHelpers,

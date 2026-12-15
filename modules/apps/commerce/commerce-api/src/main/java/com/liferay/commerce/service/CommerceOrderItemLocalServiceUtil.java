@@ -81,13 +81,6 @@ public class CommerceOrderItemLocalServiceUtil {
 			commerceContext, serviceContext);
 	}
 
-	public static int countSubscriptionCommerceOrderItems(
-		long commerceOrderId) {
-
-		return getService().countSubscriptionCommerceOrderItems(
-			commerceOrderId);
-	}
-
 	/**
 	 * Creates a new commerce order item with the primary key. Does not add the commerce order item to the database.
 	 *
@@ -173,14 +166,6 @@ public class CommerceOrderItemLocalServiceUtil {
 		throws PortalException {
 
 		getService().deleteCommerceOrderItems(userId, commerceOrderId);
-	}
-
-	public static void deleteCommerceOrderItemsByCPInstanceId(
-			long userId, long cpInstanceId)
-		throws PortalException {
-
-		getService().deleteCommerceOrderItemsByCPInstanceId(
-			userId, cpInstanceId);
 	}
 
 	public static void deleteMissingCommerceOrderItems(
@@ -551,22 +536,6 @@ public class CommerceOrderItemLocalServiceUtil {
 		return getService().getOSGiServiceIdentifier();
 	}
 
-	public static List<CommerceOrderItem> getParentCommerceOrderItems(
-		long commerceOrderId, long parentCommerceOrderItemId, int start,
-		int end, OrderByComparator<CommerceOrderItem> orderByComparator) {
-
-		return getService().getParentCommerceOrderItems(
-			commerceOrderId, parentCommerceOrderItemId, start, end,
-			orderByComparator);
-	}
-
-	public static int getParentCommerceOrderItemsCount(
-		long commerceOrderId, long parentCommerceOrderItemId) {
-
-		return getService().getParentCommerceOrderItemsCount(
-			commerceOrderId, parentCommerceOrderItemId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -588,13 +557,6 @@ public class CommerceOrderItemLocalServiceUtil {
 
 	public static int getSupplierCommerceOrderIdsCount(long commerceOrderId) {
 		return getService().getSupplierCommerceOrderIdsCount(commerceOrderId);
-	}
-
-	public static List<CommerceOrderItem> getSupplierCommerceOrderItems(
-		long customerCommerceOrderItemId, int start, int end) {
-
-		return getService().getSupplierCommerceOrderItems(
-			customerCommerceOrderItemId, start, end);
 	}
 
 	public static CommerceOrderItem importCommerceOrderItem(
@@ -767,26 +729,6 @@ public class CommerceOrderItemLocalServiceUtil {
 			requestedDeliveryDateYear);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static CommerceOrderItem updateCommerceOrderItemInfo(
-			long commerceOrderItemId, String deliveryGroupName,
-			long shippingAddressId, String printedNote,
-			int requestedDeliveryDateMonth, int requestedDeliveryDateDay,
-			int requestedDeliveryDateYear, int requestedDeliveryDateHour,
-			int requestedDeliveryDateMinute,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().updateCommerceOrderItemInfo(
-			commerceOrderItemId, deliveryGroupName, shippingAddressId,
-			printedNote, requestedDeliveryDateMonth, requestedDeliveryDateDay,
-			requestedDeliveryDateYear, requestedDeliveryDateHour,
-			requestedDeliveryDateMinute, serviceContext);
-	}
-
 	public static CommerceOrderItem updateCommerceOrderItemPrice(
 			long commerceOrderItemId,
 			com.liferay.commerce.context.CommerceContext commerceContext)
@@ -901,4 +843,4 @@ public class CommerceOrderItemLocalServiceUtil {
 			CommerceOrderItemLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1197827285
+// LIFERAY-SERVICE-BUILDER-HASH:1016757843

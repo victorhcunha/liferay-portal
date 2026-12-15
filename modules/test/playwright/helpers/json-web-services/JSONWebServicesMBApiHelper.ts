@@ -76,6 +76,40 @@ export class JSONWebServicesMBApiHelper {
 		);
 	}
 
+	async moveCategoryToTrash(categoryId: number | string): Promise<void> {
+		const urlSearchParams = new URLSearchParams();
+
+		urlSearchParams.append('categoryId', String(categoryId));
+
+		return this.apiHelpers.post(
+			`${liferayConfig.environment.baseUrl}/api/jsonws/mb.mbcategory/move-category-to-trash`,
+			{
+				data: urlSearchParams.toString(),
+				failOnStatusCode: true,
+				headers: await this.apiHelpers.getJSONWebServicesHeaders(),
+			}
+		);
+	}
+
+	async moveMessageAttachmentToTrash(
+		messageId: number | string,
+		fileName: string
+	): Promise<void> {
+		const urlSearchParams = new URLSearchParams();
+
+		urlSearchParams.append('messageId', String(messageId));
+		urlSearchParams.append('fileName', fileName);
+
+		return this.apiHelpers.post(
+			`${liferayConfig.environment.baseUrl}${this.basePath}/move-message-attachment-to-trash`,
+			{
+				data: urlSearchParams.toString(),
+				failOnStatusCode: true,
+				headers: await this.apiHelpers.getJSONWebServicesHeaders(),
+			}
+		);
+	}
+
 	async unlockThread(threadId: string): Promise<void> {
 		const urlSearchParams = new URLSearchParams();
 

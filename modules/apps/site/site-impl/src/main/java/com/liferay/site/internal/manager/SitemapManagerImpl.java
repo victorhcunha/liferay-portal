@@ -31,7 +31,6 @@ import com.liferay.portal.kernel.model.LayoutSet;
 import com.liferay.portal.kernel.model.LayoutTypeController;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.scheduler.SchedulerEngineHelper;
 import com.liferay.portal.kernel.scheduler.SchedulerException;
 import com.liferay.portal.kernel.scheduler.StorageType;
@@ -589,14 +588,35 @@ public class SitemapManagerImpl implements SitemapManager {
 		_assetTypeKeys = Collections.unmodifiableMap(assetTypeKeys);
 
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			_bundleContext, SitemapURLProvider.class, null,
+			bundleContext, SitemapURLProvider.class, null,
 			(serviceReference, emitter) -> {
-				SitemapURLProvider sitemapURLProvider =
-					_bundleContext.getService(serviceReference);
+				String className = GetterUtil.getString(
+					serviceReference.getProperty("model.class.name"));
 
-				emitter.emit(
-					_classNameLocalService.getClassNameId(
-						sitemapURLProvider.getClassName()));
+				if (Validator.isNull(className)) {
+					SitemapURLProvider sitemapURLProvider =
+						bundleContext.getService(serviceReference);
+
+					try {
+						className = sitemapURLProvider.getClassName();
+
+						if (_log.isWarnEnabled()) {
+							Class<?> clazz = sitemapURLProvider.getClass();
+
+							_log.warn(
+								StringBundler.concat(
+									"Add the service property ",
+									"\"model.class.name=", className,
+									"\" to sitemap URL provider ",
+									clazz.getName()));
+						}
+					}
+					finally {
+						bundleContext.ungetService(serviceReference);
+					}
+				}
+
+				emitter.emit(_classNameLocalService.getClassNameId(className));
 			});
 	}
 
@@ -2201,8 +2221,6 @@ public class SitemapManagerImpl implements SitemapManager {
 		SitemapConstants.ASSET_TYPE_KEY_WEB_CONTENT, Layout.class.getName(),
 		SitemapConstants.ASSET_TYPE_KEY_PAGES, ObjectEntry.class.getName(),
 		SitemapConstants.ASSET_TYPE_KEY_OBJECT_ENTRIES);
-	private static final BundleContext _bundleContext =
-		SystemBundleUtil.getBundleContext();
 
 	private Map<String, Long> _assetTypeClassNameIds;
 	private Map<Long, String> _assetTypeKeys;

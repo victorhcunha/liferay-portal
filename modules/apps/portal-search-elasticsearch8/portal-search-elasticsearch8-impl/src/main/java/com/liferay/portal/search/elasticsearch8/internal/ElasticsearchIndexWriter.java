@@ -14,7 +14,6 @@ import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.search.BooleanQuery;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.Field;
-import com.liferay.portal.kernel.search.IndexWriter;
 import com.liferay.portal.kernel.search.MatchAllQuery;
 import com.liferay.portal.kernel.search.ReindexCacheThreadLocal;
 import com.liferay.portal.kernel.search.SearchContext;
@@ -22,7 +21,6 @@ import com.liferay.portal.kernel.search.filter.BooleanFilter;
 import com.liferay.portal.kernel.search.filter.TermFilter;
 import com.liferay.portal.kernel.search.suggest.SpellCheckIndexWriter;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.search.elasticsearch8.internal.configuration.ElasticsearchConfigurationWrapper;
 import com.liferay.portal.search.elasticsearch8.internal.logging.ElasticsearchExceptionHandler;
@@ -41,17 +39,25 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Michael C. Han
  * @author Milen Dyankov
  */
-@Component(
-	property = "search.engine.impl=Elasticsearch", service = IndexWriter.class
-)
 public class ElasticsearchIndexWriter extends BaseIndexWriter {
+
+	public ElasticsearchIndexWriter(
+		CompanyLocalService companyLocalService,
+		ElasticsearchConfigurationWrapper elasticsearchConfigurationWrapper,
+		IndexNameBuilder indexNameBuilder,
+		SearchEngineAdapter searchEngineAdapter,
+		SpellCheckIndexWriter spellCheckIndexWriter) {
+
+		_companyLocalService = companyLocalService;
+		_elasticsearchConfigurationWrapper = elasticsearchConfigurationWrapper;
+		_indexNameBuilder = indexNameBuilder;
+		_searchEngineAdapter = searchEngineAdapter;
+		_spellCheckIndexWriter = spellCheckIndexWriter;
+	}
 
 	@Override
 	public void addDocument(SearchContext searchContext, Document document) {
@@ -61,9 +67,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 			indexDocumentRequest.setType(DocumentTypes.LIFERAY);
 
-			if (PortalRunMode.isTestMode() ||
-				searchContext.isCommitImmediately()) {
-
+			if (searchContext.isCommitImmediately()) {
 				indexDocumentRequest.setRefresh(true);
 			}
 
@@ -87,7 +91,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 		BulkDocumentRequest bulkDocumentRequest = new BulkDocumentRequest();
 
-		if (PortalRunMode.isTestMode() || searchContext.isCommitImmediately()) {
+		if (searchContext.isCommitImmediately()) {
 			bulkDocumentRequest.setRefresh(true);
 		}
 
@@ -133,9 +137,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 			DeleteDocumentRequest deleteDocumentRequest =
 				new DeleteDocumentRequest(indexName, uid);
 
-			if (PortalRunMode.isTestMode() ||
-				searchContext.isCommitImmediately()) {
-
+			if (searchContext.isCommitImmediately()) {
 				deleteDocumentRequest.setRefresh(true);
 			}
 
@@ -162,7 +164,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 		BulkDocumentRequest bulkDocumentRequest = new BulkDocumentRequest();
 
-		if (PortalRunMode.isTestMode() || searchContext.isCommitImmediately()) {
+		if (searchContext.isCommitImmediately()) {
 			bulkDocumentRequest.setRefresh(true);
 		}
 
@@ -203,9 +205,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 				DeleteByQueryDocumentRequest deleteByQueryDocumentRequest =
 					new DeleteByQueryDocumentRequest(booleanQuery, indexName);
 
-				if (PortalRunMode.isTestMode() ||
-					searchContext.isCommitImmediately()) {
-
+				if (searchContext.isCommitImmediately()) {
 					deleteByQueryDocumentRequest.setRefresh(true);
 				}
 
@@ -233,9 +233,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 			updateDocumentRequest.setType(DocumentTypes.LIFERAY);
 
-			if (PortalRunMode.isTestMode() ||
-				searchContext.isCommitImmediately()) {
-
+			if (searchContext.isCommitImmediately()) {
 				updateDocumentRequest.setRefresh(true);
 			}
 
@@ -261,7 +259,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 		BulkDocumentRequest bulkDocumentRequest = new BulkDocumentRequest();
 
-		if (PortalRunMode.isTestMode() || searchContext.isCommitImmediately()) {
+		if (searchContext.isCommitImmediately()) {
 			bulkDocumentRequest.setRefresh(true);
 		}
 
@@ -287,7 +285,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 	public void updateDocument(SearchContext searchContext, Document document) {
 		BulkDocumentRequest bulkDocumentRequest = new BulkDocumentRequest();
 
-		if (PortalRunMode.isTestMode() || searchContext.isCommitImmediately()) {
+		if (searchContext.isCommitImmediately()) {
 			bulkDocumentRequest.setRefresh(true);
 		}
 
@@ -318,7 +316,7 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 
 		BulkDocumentRequest bulkDocumentRequest = new BulkDocumentRequest();
 
-		if (PortalRunMode.isTestMode() || searchContext.isCommitImmediately()) {
+		if (searchContext.isCommitImmediately()) {
 			bulkDocumentRequest.setRefresh(true);
 		}
 
@@ -422,20 +420,11 @@ public class ElasticsearchIndexWriter extends BaseIndexWriter {
 	private static final Log _log = LogFactoryUtil.getLog(
 		ElasticsearchIndexWriter.class);
 
-	@Reference
-	private CompanyLocalService _companyLocalService;
-
-	@Reference
-	private ElasticsearchConfigurationWrapper
+	private final CompanyLocalService _companyLocalService;
+	private final ElasticsearchConfigurationWrapper
 		_elasticsearchConfigurationWrapper;
-
-	@Reference
-	private IndexNameBuilder _indexNameBuilder;
-
-	@Reference(target = "(search.engine.impl=Elasticsearch)")
-	private SearchEngineAdapter _searchEngineAdapter;
-
-	@Reference(target = "(search.engine.impl=Elasticsearch)")
-	private SpellCheckIndexWriter _spellCheckIndexWriter;
+	private final IndexNameBuilder _indexNameBuilder;
+	private final SearchEngineAdapter _searchEngineAdapter;
+	private final SpellCheckIndexWriter _spellCheckIndexWriter;
 
 }

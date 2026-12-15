@@ -9,6 +9,9 @@ import com.liferay.client.extension.constants.ClientExtensionEntryConstants;
 import com.liferay.client.extension.service.ClientExtensionEntryRelLocalServiceUtil;
 import com.liferay.client.extension.type.CET;
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalServiceUtil;
 import com.liferay.expando.kernel.util.ExpandoUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.staging.StagingUtil;
@@ -185,17 +188,10 @@ public class LayoutUtil {
 			if (Validator.isNotNull(
 					itemExternalReference.getExternalReferenceCode())) {
 
-				if (itemExternalReference.getScope() != null) {
-					throw new IllegalArgumentException(
-						"The master page reference does not belong to the " +
-							"same scope as the target page");
-				}
-
 				LayoutPageTemplateEntry layoutPageTemplateEntry =
-					LayoutPageTemplateEntryLocalServiceUtil.
-						fetchLayoutPageTemplateEntryByExternalReferenceCode(
-							itemExternalReference.getExternalReferenceCode(),
-							groupId);
+					_fetchMasterLayoutPageTemplateEntry(
+						serviceContext.getCompanyId(), itemExternalReference,
+						groupId);
 
 				if ((layoutPageTemplateEntry != null) &&
 					!Objects.equals(
@@ -209,9 +205,9 @@ public class LayoutUtil {
 
 				if (layoutPageTemplateEntry == null) {
 					LogUtil.logOptionalReference(
-						LayoutPageTemplateEntry.class,
+						LayoutPageTemplateEntry.class.getName(),
 						itemExternalReference.getExternalReferenceCode(),
-						groupId);
+						itemExternalReference.getScope(), groupId);
 				}
 
 				masterLayoutPageTemplateEntryERC =
@@ -409,18 +405,26 @@ public class LayoutUtil {
 		return null;
 	}
 
-	public static boolean isPublished(Layout layout) {
-		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent()) {
+	public static boolean isDraft(Layout layout) {
+		Layout draftLayout = _fetchDraftLayout(layout);
+
+		if (draftLayout == null) {
+			return false;
+		}
+
+		if (!isPublished(draftLayout)) {
 			return true;
 		}
 
-		if (layout.isDraftLayout()) {
-			return GetterUtil.getBoolean(
-				layout.getTypeSettingsProperty(
-					LayoutTypeSettingsConstants.KEY_PUBLISHED));
-		}
+		return draftLayout.isDraft();
+	}
 
-		Layout draftLayout = layout.fetchDraftLayout();
+	public static boolean isPublished(Layout layout) {
+		Layout draftLayout = _fetchDraftLayout(layout);
+
+		if (draftLayout == null) {
+			return true;
+		}
 
 		return GetterUtil.getBoolean(
 			draftLayout.getTypeSettingsProperty(
@@ -466,23 +470,38 @@ public class LayoutUtil {
 			PageSpecificationUtil.getSortedContentPageSpecifications(
 				pageSpecifications);
 
-		ContentPageSpecification draftContentPageSpecification =
-			(ContentPageSpecification)sortedContentPageSpecifications[0];
 		ContentPageSpecification publishedContentPageSpecification =
 			(ContentPageSpecification)sortedContentPageSpecifications[1];
 
-		Layout draftLayout = layout.fetchDraftLayout();
-
 		if (!Objects.equals(
-				draftLayout.getExternalReferenceCode(),
-				draftContentPageSpecification.getExternalReferenceCode()) ||
-			!Objects.equals(
 				layout.getExternalReferenceCode(),
 				publishedContentPageSpecification.getExternalReferenceCode())) {
 
 			throw new IllegalArgumentException(
 				"The published page specification's external reference code " +
 					"does not match the expected value");
+		}
+
+		ContentPageSpecification draftContentPageSpecification =
+			(ContentPageSpecification)sortedContentPageSpecifications[0];
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		if (!Objects.equals(
+				draftLayout.getExternalReferenceCode(),
+				draftContentPageSpecification.getExternalReferenceCode())) {
+
+			if (!ExportImportThreadLocal.isImportInProcess() ||
+				Validator.isNull(
+					draftContentPageSpecification.getExternalReferenceCode())) {
+
+				throw new IllegalArgumentException(
+					"The draft page specification's external reference code " +
+						"does not match the expected value");
+			}
+
+			draftLayout = _alignDraftLayoutExternalReferenceCodes(
+				draftContentPageSpecification, draftLayout);
 		}
 
 		int draftLayoutStatus = WorkflowConstants.STATUS_APPROVED;
@@ -724,6 +743,92 @@ public class LayoutUtil {
 		}
 	}
 
+	private static Layout _alignDraftLayoutExternalReferenceCodes(
+		ContentPageSpecification draftContentPageSpecification,
+		Layout draftLayout) {
+
+		SegmentsExperience defaultSegmentsExperience =
+			SegmentsExperienceLocalServiceUtil.fetchDefaultSegmentsExperience(
+				draftLayout.getPlid());
+		PageExperience[] pageExperiences =
+			draftContentPageSpecification.getPageExperiences();
+
+		if ((defaultSegmentsExperience != null) && (pageExperiences != null)) {
+			for (PageExperience pageExperience : pageExperiences) {
+				if (!Objects.equals(
+						pageExperience.getKey(),
+						SegmentsExperienceConstants.KEY_DEFAULT) ||
+					Validator.isNull(
+						pageExperience.getExternalReferenceCode())) {
+
+					continue;
+				}
+
+				defaultSegmentsExperience.setExternalReferenceCode(
+					pageExperience.getExternalReferenceCode());
+
+				SegmentsExperienceLocalServiceUtil.updateSegmentsExperience(
+					defaultSegmentsExperience);
+
+				break;
+			}
+		}
+
+		draftLayout.setExternalReferenceCode(
+			draftContentPageSpecification.getExternalReferenceCode());
+
+		return LayoutLocalServiceUtil.updateLayout(draftLayout);
+	}
+
+	private static Layout _fetchDraftLayout(Layout layout) {
+		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent()) {
+			return null;
+		}
+
+		if (layout.isDraftLayout()) {
+			return layout;
+		}
+
+		return layout.fetchDraftLayout();
+	}
+
+	private static LayoutPageTemplateEntry _fetchMasterLayoutPageTemplateEntry(
+			long companyId, ItemExternalReference itemExternalReference,
+			long scopeGroupId)
+		throws Exception {
+
+		if (Validator.isNotNull(
+				ItemScopeUtil.getItemScopeExternalReferenceCode(
+					itemExternalReference.getScope(), scopeGroupId))) {
+
+			FeatureFlagManagerUtil.checkEnabled(companyId, "LPD-81022");
+		}
+
+		Long groupId = ItemScopeUtil.getItemGroupId(
+			companyId, itemExternalReference.getScope(), scopeGroupId);
+
+		if (groupId == null) {
+			return null;
+		}
+
+		if (groupId != scopeGroupId) {
+			DepotEntry depotEntry =
+				DepotEntryLocalServiceUtil.fetchGroupDepotEntry(groupId);
+
+			if ((depotEntry == null) ||
+				(depotEntry.getType() != DepotConstants.TYPE_DESIGN_LIBRARY)) {
+
+				throw new IllegalArgumentException(
+					"The master page reference does not belong to the same " +
+						"scope as the target page");
+			}
+		}
+
+		return LayoutPageTemplateEntryLocalServiceUtil.
+			fetchLayoutPageTemplateEntryByExternalReferenceCode(
+				itemExternalReference.getExternalReferenceCode(), groupId);
+	}
+
 	private static byte[] _getIconImageByteArray(Settings settings)
 		throws Exception {
 
@@ -772,12 +877,13 @@ public class LayoutUtil {
 		).build();
 	}
 
-	private static String _getMasterLayoutPageTemplateEntryERC(
-			long groupId, Layout layout, Settings settings)
+	private static MasterLayoutPageTemplateEntryReference
+			_getMasterLayoutPageTemplateEntryReference(
+				Layout layout, long scopeGroupId, Settings settings)
 		throws Exception {
 
 		if (settings == null) {
-			return null;
+			return new MasterLayoutPageTemplateEntryReference(null, null);
 		}
 
 		ItemExternalReference itemExternalReference =
@@ -787,13 +893,7 @@ public class LayoutUtil {
 			Validator.isNull(
 				itemExternalReference.getExternalReferenceCode())) {
 
-			return null;
-		}
-
-		if (itemExternalReference.getScope() != null) {
-			throw new IllegalArgumentException(
-				"The master page references do not belong to the same scope " +
-					"as the current page");
+			return new MasterLayoutPageTemplateEntryReference(null, null);
 		}
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
@@ -809,10 +909,8 @@ public class LayoutUtil {
 				"A master page cannot reference another master page");
 		}
 
-		layoutPageTemplateEntry =
-			LayoutPageTemplateEntryLocalServiceUtil.
-				fetchLayoutPageTemplateEntryByExternalReferenceCode(
-					itemExternalReference.getExternalReferenceCode(), groupId);
+		layoutPageTemplateEntry = _fetchMasterLayoutPageTemplateEntry(
+			layout.getCompanyId(), itemExternalReference, scopeGroupId);
 
 		if ((layoutPageTemplateEntry != null) &&
 			!Objects.equals(
@@ -820,16 +918,23 @@ public class LayoutUtil {
 				layoutPageTemplateEntry.getType())) {
 
 			throw new IllegalArgumentException(
-				"The master page reference does not point to a master page");
+				StringBundler.concat(
+					"The external reference code \"",
+					itemExternalReference.getExternalReferenceCode(),
+					"\" does not point to a master page"));
 		}
 
 		if (layoutPageTemplateEntry == null) {
 			LogUtil.logOptionalReference(
-				LayoutPageTemplateEntry.class,
-				itemExternalReference.getExternalReferenceCode(), groupId);
+				LayoutPageTemplateEntry.class.getName(),
+				itemExternalReference.getExternalReferenceCode(),
+				itemExternalReference.getScope(), scopeGroupId);
 		}
 
-		return itemExternalReference.getExternalReferenceCode();
+		return new MasterLayoutPageTemplateEntryReference(
+			itemExternalReference.getExternalReferenceCode(),
+			ItemScopeUtil.getItemScopeExternalReferenceCode(
+				itemExternalReference.getScope(), scopeGroupId));
 	}
 
 	private static StyleBookEntryReference _getStyleBookEntryReference(
@@ -1156,6 +1261,8 @@ public class LayoutUtil {
 
 		Settings settings = SettingsUtil.getSettings(pageSpecification);
 
+		_validateThemeSettings(settings);
+
 		_updateClientExtensions(cetManager, layout, settings, serviceContext);
 
 		_setExpandoBridgeAttributes(pageSpecification, serviceContext);
@@ -1185,6 +1292,10 @@ public class LayoutUtil {
 			}
 		}
 
+		MasterLayoutPageTemplateEntryReference
+			masterLayoutPageTemplateEntryReference =
+				_getMasterLayoutPageTemplateEntryReference(
+					layout, serviceContext.getScopeGroupId(), settings);
 		StyleBookEntryReference styleBookEntryReference =
 			_getStyleBookEntryReference(
 				layout.getCompanyId(), serviceContext.getScopeGroupId(),
@@ -1195,9 +1306,25 @@ public class LayoutUtil {
 			styleBookEntryReference.getStyleBookEntryERC(),
 			styleBookEntryReference.getStyleBookEntryScopeERC(),
 			faviconFileEntryERC, faviconFileEntryScopeERC,
-			_getMasterLayoutPageTemplateEntryERC(
-				serviceContext.getScopeGroupId(), layout, settings),
+			masterLayoutPageTemplateEntryReference.
+				getMasterLayoutPageTemplateEntryERC(),
 			friendlyURLMap, serviceContext);
+
+		String masterLayoutPageTemplateEntryScopeERC = GetterUtil.getString(
+			masterLayoutPageTemplateEntryReference.
+				getMasterLayoutPageTemplateEntryScopeERC());
+
+		if (!Objects.equals(
+				layout.getMasterLayoutPageTemplateEntryScopeERC(),
+				masterLayoutPageTemplateEntryScopeERC)) {
+
+			layout = LayoutLocalServiceUtil.updateMasterLayoutPageTemplateEntry(
+				layout.getGroupId(), layout.isPrivateLayout(),
+				layout.getLayoutId(),
+				masterLayoutPageTemplateEntryReference.
+					getMasterLayoutPageTemplateEntryERC(),
+				masterLayoutPageTemplateEntryScopeERC);
+		}
 
 		layout = LayoutLocalServiceUtil.updateIconImage(
 			layout.getPlid(), _getIconImageByteArray(settings));
@@ -1485,12 +1612,56 @@ public class LayoutUtil {
 			unicodeProperties.toString());
 	}
 
+	private static void _validateThemeSettings(Settings settings) {
+		if ((settings == null) ||
+			MapUtil.isEmpty(settings.getThemeSettings())) {
+
+			return;
+		}
+
+		Map<String, String> themeSettings = settings.getThemeSettings();
+
+		for (String key : themeSettings.keySet()) {
+			if (!key.startsWith("lfr-theme:")) {
+				throw new IllegalArgumentException(
+					StringBundler.concat(
+						"The theme setting \"", key,
+						"\" must start with \"lfr-theme:\""));
+			}
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(LayoutUtil.class);
 
 	private static final Collection<String> _excludePreferencesNames =
 		ListUtil.fromArray(
 			"portletSetupUseCustomTitle", "portletSetupPortletDecoratorId",
 			"portletSetupCss");
+
+	private static class MasterLayoutPageTemplateEntryReference {
+
+		public MasterLayoutPageTemplateEntryReference(
+			String masterLayoutPageTemplateEntryERC,
+			String masterLayoutPageTemplateEntryScopeERC) {
+
+			_masterLayoutPageTemplateEntryERC =
+				masterLayoutPageTemplateEntryERC;
+			_masterLayoutPageTemplateEntryScopeERC =
+				masterLayoutPageTemplateEntryScopeERC;
+		}
+
+		public String getMasterLayoutPageTemplateEntryERC() {
+			return _masterLayoutPageTemplateEntryERC;
+		}
+
+		public String getMasterLayoutPageTemplateEntryScopeERC() {
+			return _masterLayoutPageTemplateEntryScopeERC;
+		}
+
+		private final String _masterLayoutPageTemplateEntryERC;
+		private final String _masterLayoutPageTemplateEntryScopeERC;
+
+	}
 
 	private static class StyleBookEntryReference {
 

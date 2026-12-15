@@ -79,7 +79,7 @@ public interface AssetListEntryAudienceEntryRelLocalService
 		AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel);
 
 	public AssetListEntryAudienceEntryRel addAssetListEntryAudienceEntryRel(
-			long userId, long groupId, long assetListEntryId,
+			long userId, long groupId, boolean active, long assetListEntryId,
 			String audienceEntryERC, int priority, String typeSettings,
 			ServiceContext serviceContext)
 		throws PortalException;
@@ -299,6 +299,11 @@ public interface AssetListEntryAudienceEntryRelLocalService
 		getAssetListEntryAudienceEntryRels(
 			long assetListEntryId, int start, int end);
 
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public List<AssetListEntryAudienceEntryRel>
+		getAssetListEntryAudienceEntryRelsByAudienceEntryERC(
+			long companyId, String audienceEntryERC);
+
 	/**
 	 * Returns all the asset list entry audience entry rels matching the UUID and company.
 	 *
@@ -340,6 +345,10 @@ public interface AssetListEntryAudienceEntryRelLocalService
 	public int getAssetListEntryAudienceEntryRelsCount(long assetListEntryId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public int getAssetListEntryAudienceEntryRelsCountByAudienceEntryERC(
+		long companyId, String audienceEntryERC);
+
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ExportActionableDynamicQuery getExportActionableDynamicQuery(
 		PortletDataContext portletDataContext);
 
@@ -375,6 +384,10 @@ public interface AssetListEntryAudienceEntryRelLocalService
 	public AssetListEntryAudienceEntryRel updateAssetListEntryAudienceEntryRel(
 		AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel);
 
+	public AssetListEntryAudienceEntryRel updateAssetListEntryAudienceEntryRel(
+			long assetListEntryId, String audienceEntryERC, boolean active)
+		throws PortalException;
+
 	public AssetListEntryAudienceEntryRel
 			updateAssetListEntryAudienceEntryRelTypeSettings(
 				long assetListEntryId, String audienceEntryERC,
@@ -400,4 +413,4 @@ public interface AssetListEntryAudienceEntryRelLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1908827231
+// LIFERAY-SERVICE-BUILDER-HASH:1990509762

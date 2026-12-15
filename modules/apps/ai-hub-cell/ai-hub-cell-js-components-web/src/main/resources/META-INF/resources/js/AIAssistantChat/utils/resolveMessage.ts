@@ -4,7 +4,6 @@
  */
 
 import {CategorizeEventPayload} from '../../Categorization/events';
-import {Result} from '../../TranslateContent/types';
 import {ContentType} from '../components/ContentTypeSelectorMessageBalloon';
 import {
 	ApplyFragmentCodePayload,
@@ -16,23 +15,16 @@ import {AgentComponent, Message} from '../types';
 import getGeneratedFieldValues from './getGeneratedFieldValues';
 import parseContentDraftsMessage from './parseContentDraftsMessage';
 
-export interface TranslateMessage {
-	agentInstanceId: number;
-	availableLanguageIds?: string[];
-	results?: Result[];
-	targetLanguageIds?: string[];
-}
-
 export type ResolvedMessage =
 	| {categorization: CategorizeEventPayload; type: 'categorization'}
 	| {component: AgentComponent; type: 'quick-replies'}
 	| {component: AgentComponent; type: 'select-component'}
+	| {component: AgentComponent; type: 'multi-select-component'}
 	| {contentTypes: ContentType[]; type: 'content-types'}
 	| {contentTypes: ContentType[]; spaces: Space[]; type: 'space-selector'}
 	| {fieldValues: Record<string, string>; type: 'field-values'}
 	| {fragmentCode: ApplyFragmentCodePayload; type: 'fragment-code'}
 	| {images: string[]; type: 'images'}
-	| {translate: TranslateMessage; type: 'translate'}
 	| {type: 'assistant'}
 	| {type: 'content-drafts'}
 	| {type: 'user'};
@@ -71,26 +63,12 @@ export function getFragmentCode(
 				.trim()
 		);
 
-		if (typeof json?.html === 'string') {
-			return json;
-		}
-	}
-	catch {}
-
-	return null;
-}
-
-function parseTranslateMessage(text: string): TranslateMessage | null {
-	try {
-		const json = JSON.parse(
-			text
-				.trim()
-				.replace(/^```(?:json)?/i, '')
-				.replace(/```$/, '')
-				.trim()
-		);
-
-		if (json?.action === 'translate') {
+		if (
+			(json?.configuration && typeof json.configuration === 'object') ||
+			typeof json?.css === 'string' ||
+			typeof json?.html === 'string' ||
+			typeof json?.js === 'string'
+		) {
 			return json;
 		}
 	}
@@ -100,6 +78,10 @@ function parseTranslateMessage(text: string): TranslateMessage | null {
 }
 
 export default function resolveMessage(item: Message): ResolvedMessage {
+	if (item.component?.type === 'multi-select') {
+		return {component: item.component, type: 'multi-select-component'};
+	}
+
 	if (item.component?.type === 'quick-replies') {
 		return {component: item.component, type: 'quick-replies'};
 	}
@@ -134,12 +116,6 @@ export default function resolveMessage(item: Message): ResolvedMessage {
 
 	if (parseContentDraftsMessage(item.text).drafts.length) {
 		return {type: 'content-drafts'};
-	}
-
-	const translate = parseTranslateMessage(item.text);
-
-	if (translate) {
-		return {translate, type: 'translate'};
 	}
 
 	const fieldValues = getFieldValues(item);

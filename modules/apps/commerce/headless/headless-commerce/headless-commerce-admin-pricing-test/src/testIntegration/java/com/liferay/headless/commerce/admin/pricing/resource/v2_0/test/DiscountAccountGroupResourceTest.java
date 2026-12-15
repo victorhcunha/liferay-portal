@@ -16,6 +16,7 @@ import com.liferay.commerce.discount.service.CommerceDiscountCommerceAccountGrou
 import com.liferay.commerce.discount.service.CommerceDiscountLocalService;
 import com.liferay.commerce.discount.service.CommerceDiscountLocalServiceUtil;
 import com.liferay.commerce.test.util.CommerceAccountGroupTestUtil;
+import com.liferay.commerce.test.util.CommerceDiscountTestUtil;
 import com.liferay.headless.commerce.admin.pricing.client.dto.v2_0.DiscountAccountGroup;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONUtil;
@@ -73,9 +74,7 @@ public class DiscountAccountGroupResourceTest
 					CommerceDiscountCommerceAccountGroupRelLocalServiceUtil.
 						fetchCommerceDiscountCommerceAccountGroupRel(
 							commerceDiscountCommerceAccountGroupRelIterator.
-								getCommerceDiscountId(),
-							commerceDiscountCommerceAccountGroupRelIterator.
-								getCommerceAccountGroupId());
+								getCommerceDiscountCommerceAccountGroupRelId());
 
 			if (commerceDiscountCommerceAccountGroupRel != null) {
 				CommerceDiscountCommerceAccountGroupRelLocalServiceUtil.
@@ -122,9 +121,7 @@ public class DiscountAccountGroupResourceTest
 					CommerceDiscountCommerceAccountGroupRelLocalServiceUtil.
 						fetchCommerceDiscountCommerceAccountGroupRel(
 							commerceDiscountCommerceAccountGroupRelIterator.
-								getCommerceDiscountId(),
-							commerceDiscountCommerceAccountGroupRelIterator.
-								getCommerceAccountGroupId());
+								getCommerceDiscountCommerceAccountGroupRelId());
 
 			if (commerceDiscountCommerceAccountGroupRel != null) {
 				CommerceDiscountCommerceAccountGroupRelLocalServiceUtil.
@@ -242,7 +239,7 @@ public class DiscountAccountGroupResourceTest
 			_user.getTimeZone());
 
 		CommerceDiscount commerceDiscount =
-			_commerceDiscountLocalService.addOrUpdateCommerceDiscount(
+			CommerceDiscountTestUtil.addOrUpdateCommerceDiscount(
 				RandomTestUtil.randomString(), _user.getUserId(), 0,
 				RandomTestUtil.randomString(),
 				CommerceDiscountConstants.TARGET_PRODUCTS, false, null, false,
@@ -326,7 +323,7 @@ public class DiscountAccountGroupResourceTest
 				_user.getTimeZone());
 
 			_commerceDiscount =
-				_commerceDiscountLocalService.addOrUpdateCommerceDiscount(
+				CommerceDiscountTestUtil.addOrUpdateCommerceDiscount(
 					"external-reference-code-test", _user.getUserId(), 0,
 					RandomTestUtil.randomString(),
 					CommerceDiscountConstants.TARGET_PRODUCTS, false, null,
@@ -382,7 +379,7 @@ public class DiscountAccountGroupResourceTest
 				_user.getTimeZone());
 
 			_commerceDiscount =
-				_commerceDiscountLocalService.addOrUpdateCommerceDiscount(
+				CommerceDiscountTestUtil.addOrUpdateCommerceDiscount(
 					"external-reference-code-test", _user.getUserId(), 0,
 					RandomTestUtil.randomString(),
 					CommerceDiscountConstants.TARGET_PRODUCTS, false, null,

@@ -47,16 +47,22 @@ tests:
                     pattern: bind_port="7800"
             -   matchRegex:
                     path: data["unicast-control.xml"]
-                    pattern: dns_query='_cluster\._tcp\.
+                    pattern: dns_query="_cluster\._tcp\.
             -   matchRegex:
                     path: data["unicast-transport.xml"]
                     pattern: bind_port="7801"
             -   matchRegex:
                     path: data["unicast-transport.xml"]
-                    pattern: dns_query='_cluster-tx\._tcp\.
+                    pattern: dns_query="_cluster-tx\._tcp\.
         it: Binds each cluster channel to its own port and discovery query
         set:
             replicaCount: 2
+    -   asserts:
+            -   exists:
+                    path: data["com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config"]
+        it: Configures the portal K8s agent when client extension delivery is enabled
+        set:
+            clientExtensions.delivery.enabled: true
     -   asserts:
             -   notExists:
                     path: data["portal-cloud.properties"]
@@ -103,6 +109,10 @@ tests:
         set:
             portalBundleDenyList:
                 -   com.example.a
+    -   asserts:
+            -   notExists:
+                    path: data["com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config"]
+        it: Leaves the portal K8s agent unconfigured when client extension delivery is disabled
     -   asserts:
             -   matchRegex:
                     path: data["portal-cloud.properties"]

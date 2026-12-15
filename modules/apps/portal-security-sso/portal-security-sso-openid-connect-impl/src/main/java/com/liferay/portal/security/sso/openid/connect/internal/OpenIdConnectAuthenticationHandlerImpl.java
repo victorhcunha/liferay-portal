@@ -5,6 +5,7 @@
 
 package com.liferay.portal.security.sso.openid.connect.internal;
 
+import com.liferay.oauth.client.persistence.exception.NoSuchOAuthClientEntryException;
 import com.liferay.oauth.client.persistence.model.OAuthClientEntry;
 import com.liferay.oauth.client.persistence.service.OAuthClientEntryLocalService;
 import com.liferay.petra.function.UnsafeConsumer;
@@ -18,6 +19,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
@@ -124,9 +126,9 @@ public class OpenIdConnectAuthenticationHandlerImpl
 			openIdConnectAuthenticationSession.getState(),
 			authenticationSuccessResponse.getState());
 
-		OAuthClientEntry oAuthClientEntry =
-			_oAuthClientEntryLocalService.getOAuthClientEntry(
-				openIdConnectAuthenticationSession.getOAuthClientEntryId());
+		OAuthClientEntry oAuthClientEntry = _getOAuthClientEntry(
+			httpServletRequest,
+			openIdConnectAuthenticationSession.getOAuthClientEntryId());
 
 		OIDCClientInformation oidcClientInformation =
 			OpenIdConnectClientInformationUtil.getOIDCClientInformation(
@@ -174,11 +176,20 @@ public class OpenIdConnectAuthenticationHandlerImpl
 
 		httpSession = httpServletRequest.getSession();
 
-		long openIdConnectSessionId =
-			_offlineOpenIdConnectSessionManager.startOpenIdConnectSession(
-				oAuthClientEntry.getAuthServerWellKnownURI(),
-				String.valueOf(oidcClientInformation.getID()), oidcTokens,
-				userId);
+		long openIdConnectSessionId = 0;
+
+		try {
+			openIdConnectSessionId =
+				_offlineOpenIdConnectSessionManager.startOpenIdConnectSession(
+					oAuthClientEntry.getAuthServerWellKnownURI(),
+					String.valueOf(oidcClientInformation.getID()), oidcTokens,
+					userId);
+		}
+		catch (Exception exception) {
+			httpSession.invalidate();
+
+			throw exception;
+		}
 
 		httpSession.setAttribute(
 			OpenIdConnectWebKeys.OPEN_ID_CONNECT_SESSION,
@@ -209,9 +220,8 @@ public class OpenIdConnectAuthenticationHandlerImpl
 		}
 
 		CodeVerifier codeVerifier = new CodeVerifier();
-		OAuthClientEntry oAuthClientEntry =
-			_oAuthClientEntryLocalService.getOAuthClientEntry(
-				oAuthClientEntryId);
+		OAuthClientEntry oAuthClientEntry = _getOAuthClientEntry(
+			httpServletRequest, oAuthClientEntryId);
 
 		Map<String, Object> runtimeRequestParameters =
 			HashMapBuilder.<String, Object>put(
@@ -283,7 +293,19 @@ public class OpenIdConnectAuthenticationHandlerImpl
 
 		Map<String, Object> claims = jwtClaimsSet.toJSONObject();
 
-		claims.put("email", jwtClaimsSet.getStringClaim("email"));
+		String emailAddress = jwtClaimsSet.getStringClaim("email");
+
+		if (Validator.isNull(emailAddress)) {
+			String[] emailAddresses = jwtClaimsSet.getStringArrayClaim(
+				"emails");
+
+			if (ArrayUtil.isNotEmpty(emailAddresses)) {
+				emailAddress = emailAddresses[0];
+			}
+		}
+
+		claims.put("email", emailAddress);
+
 		claims.put("family_name", jwtClaimsSet.getStringClaim("family_name"));
 		claims.put("given_name", jwtClaimsSet.getStringClaim("given_name"));
 		claims.put("groups", jwtClaimsSet.getStringArrayClaim("groups"));
@@ -411,6 +433,25 @@ public class OpenIdConnectAuthenticationHandlerImpl
 					uriSyntaxException.getMessage(),
 				uriSyntaxException);
 		}
+	}
+
+	private OAuthClientEntry _getOAuthClientEntry(
+			HttpServletRequest httpServletRequest, long oAuthClientEntryId)
+		throws PortalException {
+
+		OAuthClientEntry oAuthClientEntry =
+			_oAuthClientEntryLocalService.getOAuthClientEntry(
+				oAuthClientEntryId);
+
+		if (oAuthClientEntry.getCompanyId() != _portal.getCompanyId(
+				httpServletRequest)) {
+
+			throw new NoSuchOAuthClientEntryException(
+				"No OAuth client entry exists with the primary key " +
+					oAuthClientEntryId);
+		}
+
+		return oAuthClientEntry;
 	}
 
 	private String _requestUserInfoJSON(

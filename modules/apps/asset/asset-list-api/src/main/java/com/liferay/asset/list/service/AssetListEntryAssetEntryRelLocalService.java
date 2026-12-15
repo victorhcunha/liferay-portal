@@ -149,11 +149,6 @@ public interface AssetListEntryAssetEntryRelLocalService
 
 	@SystemEvent(type = SystemEventConstants.TYPE_DELETE)
 	public AssetListEntryAssetEntryRel deleteAssetListEntryAssetEntryRel(
-			long assetListEntryId, long segmentsEntryId, int position)
-		throws PortalException;
-
-	@SystemEvent(type = SystemEventConstants.TYPE_DELETE)
-	public AssetListEntryAssetEntryRel deleteAssetListEntryAssetEntryRel(
 			long assetListEntryId, String audienceEntryERC,
 			long segmentsEntryId, int position)
 		throws PortalException;
@@ -275,10 +270,6 @@ public interface AssetListEntryAssetEntryRelLocalService
 			long assetListEntryAssetEntryRelId)
 		throws PortalException;
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<AssetListEntryAssetEntryRel>
-		getAssetListEntryAssetEntryRelByAssetEntryId(long assetEntryId);
-
 	/**
 	 * Returns the asset list entry asset entry rel matching the UUID and group.
 	 *
@@ -362,17 +353,6 @@ public interface AssetListEntryAssetEntryRelLocalService
 	public int getAssetListEntryAssetEntryRelsCount();
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getAssetListEntryAssetEntryRelsCount(long assetListEntryId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getAssetListEntryAssetEntryRelsCount(
-		long assetListEntryId, long segmentsEntryId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getAssetListEntryAssetEntryRelsCount(
-		long assetListEntryId, long[] segmentsEntryIds);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getAssetListEntryAssetEntryRelsCount(
 		long assetListEntryId, String audienceEntryERC, long segmentsEntryId);
 
@@ -399,11 +379,6 @@ public interface AssetListEntryAssetEntryRelLocalService
 		throws PortalException;
 
 	public AssetListEntryAssetEntryRel moveAssetListEntryAssetEntryRel(
-			long assetListEntryId, long segmentsEntryId, int position,
-			int newPosition)
-		throws PortalException;
-
-	public AssetListEntryAssetEntryRel moveAssetListEntryAssetEntryRel(
 			long assetListEntryId, String audienceEntryERC,
 			long segmentsEntryId, int position, int newPosition)
 		throws PortalException;
@@ -421,11 +396,6 @@ public interface AssetListEntryAssetEntryRelLocalService
 	@Indexable(type = IndexableType.REINDEX)
 	public AssetListEntryAssetEntryRel updateAssetListEntryAssetEntryRel(
 		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel);
-
-	public AssetListEntryAssetEntryRel updateAssetListEntryAssetEntryRel(
-			long assetListEntryAssetEntryRelId, long assetListEntryId,
-			long assetEntryId, long segmentsEntryId, int position)
-		throws PortalException;
 
 	public AssetListEntryAssetEntryRel updateAssetListEntryAssetEntryRel(
 			long assetListEntryAssetEntryRelId, long assetListEntryId,
@@ -449,4 +419,4 @@ public interface AssetListEntryAssetEntryRelLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:124879851
+// LIFERAY-SERVICE-BUILDER-HASH:276861610

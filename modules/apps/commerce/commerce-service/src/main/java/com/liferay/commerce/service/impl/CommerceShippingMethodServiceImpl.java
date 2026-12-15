@@ -71,17 +71,18 @@ public class CommerceShippingMethodServiceImpl
 
 	@Override
 	public CommerceShippingMethod addCommerceShippingMethod(
-			long groupId, Map<Locale, String> nameMap,
-			Map<Locale, String> descriptionMap, boolean active,
-			String engineKey, File imageFile, double priority,
+			String externalReferenceCode, long groupId,
+			Map<Locale, String> nameMap, Map<Locale, String> descriptionMap,
+			boolean active, String engineKey, File imageFile, double priority,
 			String trackingURL)
 		throws PortalException {
 
 		_checkCommerceChannel(ActionKeys.UPDATE, groupId);
 
 		return commerceShippingMethodLocalService.addCommerceShippingMethod(
-			getUserId(), groupId, nameMap, descriptionMap, active, engineKey,
-			imageFile, priority, trackingURL);
+			externalReferenceCode, getUserId(), groupId, nameMap,
+			descriptionMap, active, engineKey, imageFile, priority,
+			trackingURL);
 	}
 
 	@Override
@@ -157,6 +158,24 @@ public class CommerceShippingMethodServiceImpl
 
 		CommerceShippingMethod commerceShippingMethod =
 			commerceShippingMethodPersistence.fetchByG_E(groupId, engineKey);
+
+		if (commerceShippingMethod != null) {
+			_checkCommerceChannel(
+				ActionKeys.VIEW, commerceShippingMethod.getGroupId());
+		}
+
+		return commerceShippingMethod;
+	}
+
+	@Override
+	public CommerceShippingMethod
+			fetchCommerceShippingMethodByExternalReferenceCode(
+				String externalReferenceCode, long companyId)
+		throws PortalException {
+
+		CommerceShippingMethod commerceShippingMethod =
+			commerceShippingMethodPersistence.fetchByERC_C(
+				externalReferenceCode, companyId);
 
 		if (commerceShippingMethod != null) {
 			_checkCommerceChannel(

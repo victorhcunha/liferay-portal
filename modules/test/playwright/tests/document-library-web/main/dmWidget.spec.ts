@@ -18,6 +18,7 @@ import {clickAndExpectToBeHidden} from '../../../utils/clickAndExpectToBeHidden'
 import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
 import getRandomString from '../../../utils/getRandomString';
 import {openFieldset} from '../../../utils/openFieldset';
+import {performUserSwitch, userData} from '../../../utils/performLogin';
 import {waitForAlert} from '../../../utils/waitForAlert';
 import getPageDefinition from '../../layout-content-page-editor-web/main/utils/getPageDefinition';
 import getWidgetDefinition from '../../layout-content-page-editor-web/main/utils/getWidgetDefinition';
@@ -75,6 +76,55 @@ async function openInfoPanel(page: Page) {
 
 	return infoPanel;
 }
+
+test(
+	'A document checked out by another user cannot be edited from the widget',
+	{tag: '@LPD-118930'},
+	async ({apiHelpers, documentLibraryPage, page, site}) => {
+		const title = getRandomString();
+
+		await apiHelpers.headlessDelivery.postDocument(site.id, getDocFile(), {
+			title,
+		});
+
+		await documentLibraryPage.goto(site.friendlyUrlPath);
+
+		await documentLibraryPage.changeView('Cards');
+
+		await documentLibraryPage.goToFileEntryAction('Checkout', title);
+
+		await waitForAlert(page);
+
+		const pageURL = await addDMWidgetPage({apiHelpers, site});
+
+		const administrator =
+			await apiHelpers.headlessAdminUser.getRoleByName('Administrator');
+		const user = await apiHelpers.headlessAdminUser.postUserAccount();
+
+		await apiHelpers.headlessAdminUser.assignUserToRole(
+			administrator.externalReferenceCode,
+			user.id
+		);
+
+		userData[user.alternateName] = {
+			name: user.givenName,
+			password: 'test',
+			surname: user.familyName,
+		};
+
+		await performUserSwitch(page, user.alternateName);
+
+		await page.goto(pageURL);
+
+		await page.getByRole('link', {exact: true, name: title}).click();
+
+		await expect(
+			page.getByText(
+				'You cannot modify this document because it was locked by Test Test'
+			)
+		).toBeVisible();
+	}
+);
 
 test(
 	'Entries with slashes and special characters in the title can be published, downloaded, moved and deleted from the widget',
@@ -330,9 +380,169 @@ test(
 	}
 );
 
+test('Folders and their documents can be added, edited and deleted from the widget', async ({
+	apiHelpers,
+	documentLibraryEditFilePage,
+	documentLibraryEditFolderPage,
+	documentLibraryPage,
+	page,
+	site,
+}) => {
+	const pageURL = await addDMWidgetPage({apiHelpers, site});
+
+	const folderName = getRandomString();
+
+	await test.step('CanAddDocumentInFolder', async () => {
+		const documentTitle = getRandomString();
+
+		await page.goto(pageURL);
+
+		await documentLibraryPage.goToCreateNewFolder();
+
+		await documentLibraryEditFolderPage.fillTitle(folderName);
+
+		await page.getByLabel('Characters Maximum:').fill(getRandomString());
+
+		await documentLibraryEditFolderPage.save();
+
+		await documentLibraryPage.changeView('List');
+
+		await page.getByRole('link', {exact: true, name: folderName}).click();
+
+		await documentLibraryPage.goToCreateNewFile();
+
+		await page.locator('input[type="file"]').setInputFiles(getDocFile());
+
+		await documentLibraryEditFilePage.titleSelector.fill(documentTitle);
+
+		await documentLibraryEditFilePage.publishFileEntry();
+
+		await page
+			.getByRole('link', {exact: true, name: documentTitle})
+			.click();
+
+		const infoPanel = await openInfoPanel(page);
+
+		await expect(infoPanel.getByText('doc', {exact: true})).toBeVisible();
+	});
+
+	const folder = await apiHelpers.headlessDelivery.postDocumentFolder(
+		site.id
+	);
+
+	const subfolder1 =
+		await apiHelpers.headlessDelivery.postDocumentFolderDocumentFolder(
+			folder.id
+		);
+	const subfolder2 =
+		await apiHelpers.headlessDelivery.postDocumentFolderDocumentFolder(
+			folder.id
+		);
+
+	await test.step('CanAddImageInSubFolder', async () => {
+		const description = getRandomString();
+		const imageTitle = getRandomString();
+
+		await page.goto(pageURL);
+
+		await documentLibraryPage.changeView('List');
+
+		await page.getByRole('link', {exact: true, name: folder.name}).click();
+
+		await page
+			.getByRole('link', {exact: true, name: subfolder1.name})
+			.click();
+
+		await documentLibraryPage.goToCreateNewFile();
+
+		await page.locator('input[type="file"]').setInputFiles(IMAGE_PATH);
+
+		await documentLibraryEditFilePage.titleSelector.fill(imageTitle);
+
+		await page.getByLabel('Characters Maximum:').fill(description);
+
+		await documentLibraryEditFilePage.publishFileEntry();
+
+		await page.getByRole('link', {exact: true, name: imageTitle}).click();
+
+		const infoPanel = await openInfoPanel(page);
+
+		await expect(
+			infoPanel.getByRole('img', {name: 'Thumbnail'})
+		).toBeVisible();
+		await expect(infoPanel.getByText(description)).toBeVisible();
+	});
+
+	const subfolder2Name = getRandomString();
+
+	await test.step('CanEditSubFolder', async () => {
+		await page.goto(pageURL);
+
+		await documentLibraryPage.changeView('List');
+
+		await page.getByRole('link', {exact: true, name: folder.name}).click();
+
+		await expect(
+			page.getByRole('link', {exact: true, name: subfolder1.name})
+		).toBeVisible();
+
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: page.getByRole('menuitem', {exact: true, name: 'Edit'}),
+			trigger: page
+				.locator('.list-group-item', {hasText: subfolder2.name})
+				.getByRole('button', {name: 'Show Actions'}),
+		});
+
+		await documentLibraryEditFolderPage.fillTitle(subfolder2Name);
+
+		await page.getByLabel('Characters Maximum:').fill(getRandomString());
+
+		await documentLibraryEditFolderPage.save();
+
+		await expect(
+			page.getByRole('link', {exact: true, name: subfolder2Name})
+		).toBeVisible();
+	});
+
+	await test.step('CanDeleteSubFolderInSite', async () => {
+		await page
+			.locator('.list-group-item', {hasText: subfolder2Name})
+			.getByRole('checkbox')
+			.check();
+
+		await page.getByRole('button', {exact: true, name: 'Delete'}).click();
+
+		await waitForAlert(page, 'was moved to the Recycle Bin');
+
+		await expect(
+			page.getByRole('link', {exact: true, name: subfolder2Name})
+		).toBeHidden();
+	});
+
+	await test.step('CanDeleteFolderWithDocument', async () => {
+		await page.goto(pageURL);
+
+		await documentLibraryPage.changeView('List');
+
+		await page
+			.locator('.list-group-item', {hasText: folderName})
+			.getByRole('checkbox')
+			.check();
+
+		await page.getByRole('button', {exact: true, name: 'Delete'}).click();
+
+		await waitForAlert(page, 'was moved to the Recycle Bin');
+
+		await expect(
+			page.getByRole('link', {exact: true, name: folderName})
+		).toBeHidden();
+	});
+});
+
 test(
 	'Versions tab in the widget downloads, views and reverts older versions',
-	{tag: ['@LPS-39248', '@LPS-52101', '@LPS-175916']},
+	{tag: ['@LPS-39248', '@LPS-52101', '@LPS-175916', '@LPD-112412']},
 	async ({apiHelpers, documentLibraryPage, page, site}) => {
 		const pageURL = await addDMWidgetPage({apiHelpers, site});
 
@@ -416,6 +626,8 @@ test(
 				['Download', 'View'],
 				['Delete', 'Revert']
 			);
+
+			expect(await downloadVersion()).toBe('FileName.jpeg');
 
 			await apiHelpers.headlessDelivery.patchDocument({
 				document: {

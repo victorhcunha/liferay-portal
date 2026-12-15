@@ -16,7 +16,6 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.OrderByComparator;
 
 import java.util.List;
 
@@ -104,31 +103,6 @@ public class CommercePriceModifierRelLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommercePriceModifierRels(String className, long classPK)
-		throws PortalException {
-
-		List<CommercePriceModifierRel> commercePriceModifierRels =
-			commercePriceModifierRelPersistence.findByCN_CPK(
-				_classNameLocalService.getClassNameId(className), classPK);
-
-		for (CommercePriceModifierRel commercePriceModifierRel :
-				commercePriceModifierRels) {
-
-			commercePriceModifierRelLocalService.deleteCommercePriceModifierRel(
-				commercePriceModifierRel);
-		}
-	}
-
-	@Override
-	public CommercePriceModifierRel fetchCommercePriceModifierRel(
-		long commercePriceModifierId, String className, long classPK) {
-
-		return commercePriceModifierRelPersistence.fetchByCPM_CN_CPK(
-			commercePriceModifierId,
-			_classNameLocalService.getClassNameId(className), classPK);
-	}
-
-	@Override
 	public long[] getClassPKs(long commercePriceModifierId, String className) {
 		return ListUtil.toLongArray(
 			commercePriceModifierRelPersistence.findByCPM_CN(
@@ -144,34 +118,6 @@ public class CommercePriceModifierRelLocalServiceImpl
 		return commercePriceModifierRelPersistence.findByCPM_CN(
 			commercePriceModifierId,
 			_classNameLocalService.getClassNameId(className));
-	}
-
-	@Override
-	public List<CommercePriceModifierRel> getCommercePriceModifierRels(
-		long commercePriceModifierId, String className, int start, int end,
-		OrderByComparator<CommercePriceModifierRel> orderByComparator) {
-
-		return commercePriceModifierRelPersistence.findByCPM_CN(
-			commercePriceModifierId,
-			_classNameLocalService.getClassNameId(className), start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public int getCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String className) {
-
-		return commercePriceModifierRelPersistence.countByCPM_CN(
-			commercePriceModifierId,
-			_classNameLocalService.getClassNameId(className));
-	}
-
-	@Override
-	public List<CommercePriceModifierRel> getCommercePriceModifiersRels(
-		String className, long classPK) {
-
-		return commercePriceModifierRelPersistence.findByCN_CPK(
-			_classNameLocalService.getClassNameId(className), classPK);
 	}
 
 	@Reference

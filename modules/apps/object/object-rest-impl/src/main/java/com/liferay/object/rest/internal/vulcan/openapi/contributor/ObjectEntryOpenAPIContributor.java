@@ -167,10 +167,14 @@ public class ObjectEntryOpenAPIContributor extends BaseOpenAPIContributor {
 						continue;
 					}
 
-					ObjectRelationship objectRelationship = entry.getKey();
-
 					String relatedSchemaName = getSchemaName(
 						relatedObjectDefinition);
+
+					if (relatedSchemaName == null) {
+						continue;
+					}
+
+					ObjectRelationship objectRelationship = entry.getKey();
 
 					if (_addRelatedSchemas) {
 						_addObjectRelationshipSchema(
@@ -181,9 +185,7 @@ public class ObjectEntryOpenAPIContributor extends BaseOpenAPIContributor {
 					if (Objects.equals(
 							objectRelationship.getType(),
 							ObjectRelationshipConstants.TYPE_MANY_TO_MANY) ||
-						(Objects.equals(
-							objectRelationship.getType(),
-							ObjectRelationshipConstants.TYPE_ONE_TO_MANY) &&
+						(objectRelationship.hasRelationshipObjectField() &&
 						 (objectRelationship.getObjectDefinitionId1() ==
 							 _objectDefinition.getObjectDefinitionId()))) {
 
@@ -862,32 +864,27 @@ public class ObjectEntryOpenAPIContributor extends BaseOpenAPIContributor {
 				continue;
 			}
 
-			if (Objects.equals(
-					objectField.getBusinessType(),
+			if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_ASSIGNEE)) {
 
 				_addSchema(Assignee.class, entry.getValue(), schemas);
 			}
-			else if (Objects.equals(
-						objectField.getBusinessType(),
+			else if (objectField.compareBusinessType(
 						ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
 
 				_addSchema(FileEntry.class, entry.getValue(), schemas);
 			}
-			else if (Objects.equals(
-						objectField.getBusinessType(),
+			else if (objectField.compareBusinessType(
 						ObjectFieldConstants.BUSINESS_TYPE_LOCATION)) {
 
 				_addSchema(Location.class, entry.getValue(), schemas);
 			}
-			else if (Objects.equals(
-						objectField.getBusinessType(),
+			else if (objectField.compareBusinessType(
 						ObjectFieldConstants.BUSINESS_TYPE_PICKLIST)) {
 
 				_addSchema(ListEntry.class, entry.getValue(), schemas);
 			}
-			else if (Objects.equals(
-						objectField.getBusinessType(),
+			else if (objectField.compareBusinessType(
 						ObjectFieldConstants.
 							BUSINESS_TYPE_MULTISELECT_PICKLIST)) {
 

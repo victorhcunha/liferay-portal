@@ -31,6 +31,7 @@ import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleThreadLocal;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -120,6 +121,47 @@ public class LayoutPreviewRendererTest {
 	}
 
 	@Test
+	public void testRenderContent() throws Exception {
+		Layout layout = _addLayout();
+
+		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(layout);
+
+		Layout siblingLayout = _addLayout();
+
+		FragmentEntryLink siblingFragmentEntryLink = _addFragmentEntryLink(
+			siblingLayout);
+
+		String content = _layoutPreviewRenderer.renderContent(
+			_layoutLocalService.getLayout(layout.getPlid()), LocaleUtil.US,
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				layout.getPlid()));
+
+		Assert.assertThat(
+			content, CoreMatchers.containsString(fragmentEntryLink.getHtml()));
+		Assert.assertThat(
+			content,
+			CoreMatchers.not(
+				CoreMatchers.containsString(
+					siblingFragmentEntryLink.getHtml())));
+
+		Theme theme = _themeLocalService.fetchTheme(
+			TestPropsValues.getCompanyId(),
+			PropsValues.DEFAULT_REGULAR_THEME_ID);
+
+		Assert.assertThat(
+			content,
+			CoreMatchers.not(
+				CoreMatchers.containsString(
+					"/o/" + theme.getServletContextName() + "/css/main.")));
+
+		Assert.assertThat(
+			content, CoreMatchers.not(CoreMatchers.containsString("<body")));
+		Assert.assertThat(
+			content,
+			CoreMatchers.not(CoreMatchers.containsString("signed-out")));
+	}
+
+	@Test
 	public void testRenderLayoutOfOtherSite() throws Exception {
 		GroupTestUtil.updateDisplaySettings(
 			_group.getGroupId(), Arrays.asList(LocaleUtil.SPAIN, LocaleUtil.US),
@@ -197,7 +239,7 @@ public class LayoutPreviewRendererTest {
 		Assert.assertThat(
 			spanishHTML, CoreMatchers.containsString(spanishName));
 		Assert.assertThat(
-			spanishHTML,
+			StringUtil.removeSubstring(spanishHTML, layout.getFriendlyURL()),
 			CoreMatchers.not(CoreMatchers.containsString(englishName)));
 	}
 

@@ -6,6 +6,10 @@
 package com.liferay.portlet.configuration.web.internal.portlet.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.model.DLFolder;
+import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -21,13 +25,17 @@ import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
+import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.PortletItemLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.servlet.PortletServlet;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
@@ -40,9 +48,11 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
+import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -70,6 +80,8 @@ import jakarta.portlet.ResourceResponse;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -202,48 +214,9 @@ public class PortletConfigurationPortletTest {
 	}
 
 	@Test
-	public void testEditScopeForLayoutPortlet() throws Exception {
-		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
-
-		LayoutTestUtil.addPortletToLayout(
-			layout, _serviceBuilderPortlet.getPortletId(),
-			HashMapBuilder.put(
-				"portletSetupTitle_en_US",
-				new String[] {RandomTestUtil.randomString()}
-			).put(
-				"portletSetupUseCustomTitle",
-				new String[] {Boolean.TRUE.toString()}
-			).build());
-
-		_assertUpdateScope(
-			layout, PortletKeys.PREFS_OWNER_ID_DEFAULT, layout.getPlid());
-	}
-
-	@Test
-	public void testEditScopeForSharedPortlet() throws Exception {
-		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
-
-		String defaultPreferences = _getDefaultPreferences(
-			HashMapBuilder.put(
-				"portletSetupTitle_en_US", RandomTestUtil.randomString()
-			).put(
-				"portletSetupUseCustomTitle", Boolean.TRUE.toString()
-			).build());
-
-		_portletPreferencesLocalService.addPortletPreferences(
-			_company.getCompanyId(), _group.getGroupId(),
-			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, PortletKeys.PREFS_PLID_SHARED,
-			_serviceBuilderPortlet.getPortletId(), _serviceBuilderPortlet,
-			defaultPreferences);
-
-		_portletPreferencesLocalService.addPortletPreferences(
-			_company.getCompanyId(), PortletKeys.PREFS_OWNER_ID_DEFAULT,
-			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
-			_serviceBuilderPortlet.getPortletId(), _serviceBuilderPortlet,
-			defaultPreferences);
-
-		_assertUpdateScope(
-			layout, _group.getGroupId(), PortletKeys.PREFS_PLID_SHARED);
+	public void testEditScope() throws Exception {
+		_testEditScopeForLayoutPortlet();
+		_testEditScopeForSharedPortlet();
 	}
 
 	@Test
@@ -272,36 +245,35 @@ public class PortletConfigurationPortletTest {
 	}
 
 	@Test
+	@TestInfo("LPD-121282")
 	public void testUpdateArchivedSetup() throws Exception {
 		_testUpdateArchivedSetupExistingName();
 		_testUpdateArchivedSetupNewName();
+		_testUpdateArchivedSetupWithoutPermissions();
 	}
 
 	@Test
+	@TestInfo("LPD-113588")
 	public void testUpdateRolePermissions() throws Exception {
-		List<String> plids = _addLayouts(1);
-
-		List<Long> roleIds = _addRoles();
-
-		ReflectionTestUtil.invoke(
-			_portlet, "updateRolePermissions",
-			new Class<?>[] {ActionRequest.class, ActionResponse.class},
-			_getMockActionRequest(plids, roleIds), new MockActionResponse());
-
-		_assertResourcePermissions(plids, roleIds);
+		_testUpdateRolePermissions();
+		_testUpdateRolePermissionsInBulk();
 	}
 
-	@Test
-	public void testUpdateRolePermissionsInBulk() throws Exception {
-		List<String> plids = _addLayouts(100);
-		List<Long> roleIds = _addRoles();
+	private FileEntry _addFileEntry() throws Exception {
+		return _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), ContentTypes.TEXT_PLAIN,
+			RandomTestUtil.randomBytes(), null, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+	}
 
-		ReflectionTestUtil.invoke(
-			_portlet, "updateRolePermissions",
-			new Class<?>[] {ActionRequest.class, ActionResponse.class},
-			_getMockActionRequest(plids, roleIds), new MockActionResponse());
-
-		_assertResourcePermissions(plids, roleIds);
+	private Folder _addFolder() throws Exception {
+		return _dlAppLocalService.addFolder(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), StringPool.BLANK,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 	}
 
 	private Layout _addLayout(Map<String, String[]> preferenceMap)
@@ -379,6 +351,18 @@ public class PortletConfigurationPortletTest {
 				_serviceBuilderPortlet.getRootPortletId()));
 	}
 
+	private void _assertHasResourcePermission(
+			String actionId, boolean expected, String name, String primKey,
+			long roleId)
+		throws Exception {
+
+		Assert.assertEquals(
+			expected,
+			_resourcePermissionLocalService.hasResourcePermission(
+				_company.getCompanyId(), name,
+				ResourceConstants.SCOPE_INDIVIDUAL, primKey, roleId, actionId));
+	}
+
 	private void _assertPortletItemNames(String... names) {
 		Assert.assertEquals(SetUtil.fromArray(names), _getPortletItemNames());
 	}
@@ -389,9 +373,6 @@ public class PortletConfigurationPortletTest {
 
 		Map<String, String[]> preferenceMap = portletPreferences.getMap();
 
-		Assert.assertEquals(
-			expectedPreferenceMap.keySet(), preferenceMap.keySet());
-
 		for (Map.Entry<String, String[]> entry :
 				expectedPreferenceMap.entrySet()) {
 
@@ -399,6 +380,9 @@ public class PortletConfigurationPortletTest {
 				entry.getKey(), entry.getValue(),
 				preferenceMap.get(entry.getKey()));
 		}
+
+		Assert.assertEquals(
+			expectedPreferenceMap.keySet(), preferenceMap.keySet());
 	}
 
 	private void _assertResourcePermissions(
@@ -495,13 +479,31 @@ public class PortletConfigurationPortletTest {
 			List<String> plids, List<Long> roleIds)
 		throws Exception {
 
+		Map<String, String> actionParameters = new HashMap<>();
+
+		for (long roleId : roleIds) {
+			actionParameters.put(roleId + "_ACTION_DELETE", "");
+			actionParameters.put(roleId + "_ACTION_UPDATE", "");
+			actionParameters.put(roleId + "_ACTION_VIEW", "");
+		}
+
+		return _getMockActionRequest(
+			actionParameters, Layout.class.getName(), plids, roleIds);
+	}
+
+	private MockActionRequest _getMockActionRequest(
+			Map<String, String> actionParameters, String modelResource,
+			List<String> resourcePrimKeys, List<Long> roleIds)
+		throws Exception {
+
 		MockActionRequest mockActionRequest = new MockActionRequest();
 
 		MockHttpServletRequest mockHttpServletRequest =
 			new MockHttpServletRequest();
 
 		mockHttpServletRequest.setParameter(
-			"resourcePrimKey", StringUtil.merge(plids, StringPool.COMMA));
+			"resourcePrimKey",
+			StringUtil.merge(resourcePrimKeys, StringPool.COMMA));
 
 		mockActionRequest.setAttribute(
 			PortletServlet.PORTLET_SERVLET_REQUEST, mockHttpServletRequest);
@@ -509,23 +511,17 @@ public class PortletConfigurationPortletTest {
 		mockActionRequest.setAttribute(
 			WebKeys.THEME_DISPLAY, _getThemeDisplay());
 
-		mockActionRequest.setParameter("modelResource", Layout.class.getName());
+		mockActionRequest.setParameter("modelResource", modelResource);
 		mockActionRequest.setParameter(
 			"resourceGroupId", String.valueOf(_group.getGroupId()));
 
-		String roleSearchContainerPrimaryKeys = StringPool.BLANK;
-
-		for (long roleId : roleIds) {
-			mockActionRequest.setParameter(roleId + "_ACTION_DELETE", "");
-			mockActionRequest.setParameter(roleId + "_ACTION_UPDATE", "");
-			mockActionRequest.setParameter(roleId + "_ACTION_VIEW", "");
-
-			roleSearchContainerPrimaryKeys = StringBundler.concat(
-				roleSearchContainerPrimaryKeys, roleId, StringPool.COMMA);
+		for (Map.Entry<String, String> entry : actionParameters.entrySet()) {
+			mockActionRequest.setParameter(entry.getKey(), entry.getValue());
 		}
 
 		mockActionRequest.setParameter(
-			"rolesSearchContainerPrimaryKeys", roleSearchContainerPrimaryKeys);
+			"rolesSearchContainerPrimaryKeys",
+			StringUtil.merge(roleIds, StringPool.COMMA));
 
 		return mockActionRequest;
 	}
@@ -608,10 +604,19 @@ public class PortletConfigurationPortletTest {
 			String... parameterValues)
 		throws Exception {
 
+		_invoke(
+			methodName, parameterName, _getThemeDisplay(layout),
+			parameterValues);
+	}
+
+	private void _invoke(
+			String methodName, String parameterName, ThemeDisplay themeDisplay,
+			String... parameterValues)
+		throws Exception {
+
 		MockActionRequest mockActionRequest = new MockActionRequest();
 
-		mockActionRequest.setAttribute(
-			WebKeys.THEME_DISPLAY, _getThemeDisplay(layout));
+		mockActionRequest.setAttribute(WebKeys.THEME_DISPLAY, themeDisplay);
 		mockActionRequest.setParameter(parameterName, parameterValues);
 		mockActionRequest.setParameter(
 			"portletResource", _serviceBuilderPortlet.getPortletId());
@@ -620,6 +625,16 @@ public class PortletConfigurationPortletTest {
 			_portlet, methodName,
 			new Class<?>[] {ActionRequest.class, ActionResponse.class},
 			mockActionRequest, new MockActionResponse());
+	}
+
+	private void _removeViewPermission(
+			String className, long classPK, Role role)
+		throws Exception {
+
+		_resourcePermissionLocalService.removeResourcePermission(
+			_company.getCompanyId(), className,
+			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(classPK),
+			role.getRoleId(), ActionKeys.VIEW);
 	}
 
 	private void _testCheckPermissionsIsNotOverridden() throws Exception {
@@ -680,6 +695,49 @@ public class PortletConfigurationPortletTest {
 		catch (PrincipalException.MustHavePermission principalException) {
 			Assert.assertNotNull(principalException);
 		}
+	}
+
+	private void _testEditScopeForLayoutPortlet() throws Exception {
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		LayoutTestUtil.addPortletToLayout(
+			layout, _serviceBuilderPortlet.getPortletId(),
+			HashMapBuilder.put(
+				"portletSetupTitle_en_US",
+				new String[] {RandomTestUtil.randomString()}
+			).put(
+				"portletSetupUseCustomTitle",
+				new String[] {Boolean.TRUE.toString()}
+			).build());
+
+		_assertUpdateScope(
+			layout, PortletKeys.PREFS_OWNER_ID_DEFAULT, layout.getPlid());
+	}
+
+	private void _testEditScopeForSharedPortlet() throws Exception {
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		String defaultPreferences = _getDefaultPreferences(
+			HashMapBuilder.put(
+				"portletSetupTitle_en_US", RandomTestUtil.randomString()
+			).put(
+				"portletSetupUseCustomTitle", Boolean.TRUE.toString()
+			).build());
+
+		_portletPreferencesLocalService.addPortletPreferences(
+			_company.getCompanyId(), _group.getGroupId(),
+			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, PortletKeys.PREFS_PLID_SHARED,
+			_serviceBuilderPortlet.getPortletId(), _serviceBuilderPortlet,
+			defaultPreferences);
+
+		_portletPreferencesLocalService.addPortletPreferences(
+			_company.getCompanyId(), PortletKeys.PREFS_OWNER_ID_DEFAULT,
+			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
+			_serviceBuilderPortlet.getPortletId(), _serviceBuilderPortlet,
+			defaultPreferences);
+
+		_assertUpdateScope(
+			layout, _group.getGroupId(), PortletKeys.PREFS_PLID_SHARED);
 	}
 
 	private void _testRestoreArchivedSetupExistingName() throws Exception {
@@ -791,6 +849,191 @@ public class PortletConfigurationPortletTest {
 			preferenceMap, _getArchivedPortletPreferences(portletItem));
 	}
 
+	private void _testUpdateArchivedSetupWithoutPermissions() throws Exception {
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		RoleTestUtil.addResourcePermission(
+			role, _serviceBuilderPortlet.getRootPortletId(),
+			ResourceConstants.SCOPE_COMPANY,
+			String.valueOf(_company.getCompanyId()), ActionKeys.CONFIGURATION);
+
+		User user = _addUser();
+
+		_roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		String name = RandomTestUtil.randomString();
+
+		try {
+			Layout layout = _addLayout(
+				HashMapBuilder.put(
+					"key1", new String[] {RandomTestUtil.randomString()}
+				).build());
+
+			_invoke(
+				"updateArchivedSetup", "name", _getThemeDisplay(layout, user),
+				name);
+
+			Assert.fail();
+		}
+		catch (PrincipalException.MustHavePermission principalException) {
+			Assert.assertNotNull(principalException);
+		}
+
+		Set<String> portletItemNames = _getPortletItemNames();
+
+		Assert.assertFalse(portletItemNames.contains(name));
+	}
+
+	private void _testUpdateRolePermissions() throws Exception {
+		List<String> plids = _addLayouts(1);
+		List<Long> roleIds = _addRoles();
+
+		ReflectionTestUtil.invoke(
+			_portlet, "updateRolePermissions",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			_getMockActionRequest(plids, roleIds), new MockActionResponse());
+
+		_assertResourcePermissions(plids, roleIds);
+	}
+
+	private void _testUpdateRolePermissionsInBulk() throws Exception {
+		List<String> plids = _addLayouts(100);
+		List<Long> roleIds = _addRoles();
+
+		ReflectionTestUtil.invoke(
+			_portlet, "updateRolePermissions",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			_getMockActionRequest(plids, roleIds), new MockActionResponse());
+
+		_assertResourcePermissions(plids, roleIds);
+
+		FileEntry fileEntry1 = _addFileEntry();
+		FileEntry fileEntry2 = _addFileEntry();
+
+		Role guestRole = _roleLocalService.getRole(
+			_company.getCompanyId(), RoleConstants.GUEST);
+
+		_removeViewPermission(
+			DLFileEntry.class.getName(), fileEntry1.getFileEntryId(),
+			guestRole);
+
+		List<String> resourcePrimKeys = Arrays.asList(
+			String.valueOf(fileEntry1.getFileEntryId()),
+			String.valueOf(fileEntry2.getFileEntryId()));
+
+		_updateRolePermissions(
+			HashMapBuilder.put(
+				guestRole.getRoleId() + "_ACTION_ADD_DISCUSSION", "true"
+			).put(
+				guestRole.getRoleId() + "_ACTION_DOWNLOAD", "true"
+			).put(
+				guestRole.getRoleId() + "_ACTION_VIEW", "true"
+			).build(),
+			DLFileEntry.class.getName(), resourcePrimKeys,
+			Arrays.asList(guestRole.getRoleId()));
+
+		for (String resourcePrimKey : resourcePrimKeys) {
+			_assertHasResourcePermission(
+				ActionKeys.ADD_DISCUSSION, true, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+			_assertHasResourcePermission(
+				ActionKeys.DOWNLOAD, true, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+			_assertHasResourcePermission(
+				ActionKeys.VIEW, true, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+		}
+
+		_updateRolePermissions(
+			Collections.emptyMap(), DLFileEntry.class.getName(),
+			resourcePrimKeys, Arrays.asList(guestRole.getRoleId()));
+
+		for (String resourcePrimKey : resourcePrimKeys) {
+			_assertHasResourcePermission(
+				ActionKeys.ADD_DISCUSSION, false, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+			_assertHasResourcePermission(
+				ActionKeys.DOWNLOAD, false, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+			_assertHasResourcePermission(
+				ActionKeys.VIEW, false, DLFileEntry.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+		}
+
+		Folder folder1 = _addFolder();
+
+		Folder folder2 = _addFolder();
+
+		_removeViewPermission(
+			DLFolder.class.getName(), folder2.getFolderId(), guestRole);
+
+		resourcePrimKeys = Arrays.asList(
+			String.valueOf(folder1.getFolderId()),
+			String.valueOf(folder2.getFolderId()));
+
+		_updateRolePermissions(
+			HashMapBuilder.put(
+				guestRole.getRoleId() + "_ACTION_VIEW", "true"
+			).build(),
+			DLFolder.class.getName(), resourcePrimKeys,
+			Arrays.asList(guestRole.getRoleId()));
+
+		for (String resourcePrimKey : resourcePrimKeys) {
+			_assertHasResourcePermission(
+				ActionKeys.VIEW, true, DLFolder.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+		}
+
+		_removeViewPermission(
+			DLFolder.class.getName(), folder2.getFolderId(), guestRole);
+
+		_updateRolePermissions(
+			HashMapBuilder.put(
+				guestRole.getRoleId() + "_ACTION_VIEW", "indeterminate"
+			).build(),
+			DLFolder.class.getName(), resourcePrimKeys,
+			Arrays.asList(guestRole.getRoleId()));
+
+		_assertHasResourcePermission(
+			ActionKeys.VIEW, true, DLFolder.class.getName(),
+			String.valueOf(folder1.getFolderId()), guestRole.getRoleId());
+		_assertHasResourcePermission(
+			ActionKeys.VIEW, false, DLFolder.class.getName(),
+			String.valueOf(folder2.getFolderId()), guestRole.getRoleId());
+
+		Role userRole = _roleLocalService.getRole(
+			_company.getCompanyId(), RoleConstants.USER);
+
+		_updateRolePermissions(
+			HashMapBuilder.put(
+				userRole.getRoleId() + "_ACTION_VIEW", "true"
+			).build(),
+			DLFolder.class.getName(), resourcePrimKeys,
+			Arrays.asList(guestRole.getRoleId(), userRole.getRoleId()));
+
+		for (String resourcePrimKey : resourcePrimKeys) {
+			_assertHasResourcePermission(
+				ActionKeys.VIEW, false, DLFolder.class.getName(),
+				resourcePrimKey, guestRole.getRoleId());
+			_assertHasResourcePermission(
+				ActionKeys.VIEW, true, DLFolder.class.getName(),
+				resourcePrimKey, userRole.getRoleId());
+		}
+	}
+
+	private void _updateRolePermissions(
+			Map<String, String> actionParameters, String modelResource,
+			List<String> resourcePrimKeys, List<Long> roleIds)
+		throws Exception {
+
+		ReflectionTestUtil.invoke(
+			_portlet, "updateRolePermissions",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			_getMockActionRequest(
+				actionParameters, modelResource, resourcePrimKeys, roleIds),
+			new MockActionResponse());
+	}
+
 	private static final String _CLASS_NAME_PORTLET_PREFERENCES =
 		com.liferay.portal.kernel.model.PortletPreferences.class.getName();
 
@@ -805,6 +1048,9 @@ public class PortletConfigurationPortletTest {
 
 	@Inject
 	private CompanyLocalService _companyLocalService;
+
+	@Inject
+	private DLAppLocalService _dlAppLocalService;
 
 	@DeleteAfterTestRun
 	private Group _group;
@@ -827,6 +1073,9 @@ public class PortletConfigurationPortletTest {
 
 	@Inject
 	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@DeleteAfterTestRun
 	private final List<User> _users = new ArrayList<>();

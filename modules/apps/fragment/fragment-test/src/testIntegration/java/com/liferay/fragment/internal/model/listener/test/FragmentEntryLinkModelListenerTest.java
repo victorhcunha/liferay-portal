@@ -26,7 +26,6 @@ import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutTypePortlet;
 import com.liferay.portal.kernel.model.PortletPreferences;
-import com.liferay.portal.kernel.portlet.PortletPreferencesFactory;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
@@ -282,25 +281,32 @@ public class FragmentEntryLinkModelListenerTest {
 
 		String text = RandomTestUtil.randomString();
 
-		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(
-			_fragmentCollectionContributorRegistry.getFragmentEntry(
-				"BASIC_COMPONENT-paragraph"),
-			_createEditableValues(
-				"element-text",
-				StringBundler.concat(
-					"<p><a href=\"tel:1123445566\">", text,
-					"</a><a href=\"sms:+34600000000\">", text,
-					"</a><a href=\"javascript:alert(1)\">", text, "</a></p>")),
-			_serviceContext);
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.security.antisamy.internal." +
+					"AntiSamySanitizerImpl",
+				LoggerTestUtil.WARN)) {
 
-		Assert.assertEquals(
-			_createEditableValues(
-				"element-text",
-				StringBundler.concat(
-					"<p><a href=\"tel:1123445566\">", text,
-					"</a><a href=\"sms:+34600000000\">", text, "</a><a>", text,
-					"</a></p>")),
-			fragmentEntryLink.getEditableValues());
+			FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(
+				_fragmentCollectionContributorRegistry.getFragmentEntry(
+					"BASIC_COMPONENT-paragraph"),
+				_createEditableValues(
+					"element-text",
+					StringBundler.concat(
+						"<p><a href=\"tel:1123445566\">", text,
+						"</a><a href=\"sms:+34600000000\">", text,
+						"</a><a href=\"javascript:alert(1)\">", text,
+						"</a></p>")),
+				_serviceContext);
+
+			Assert.assertEquals(
+				_createEditableValues(
+					"element-text",
+					StringBundler.concat(
+						"<p><a href=\"tel:1123445566\">", text,
+						"</a><a href=\"sms:+34600000000\">", text, "</a><a>",
+						text, "</a></p>")),
+				fragmentEntryLink.getEditableValues());
+		}
 	}
 
 	private void _testAddFragmentEntryLinkPreservesSVGAccessibilityAttributes()
@@ -590,23 +596,30 @@ public class FragmentEntryLinkModelListenerTest {
 
 		String text = RandomTestUtil.randomString();
 
-		FragmentEntryLink fragmentEntryLink = _updateFragmentEntryLink(
-			"BASIC_COMPONENT-paragraph",
-			_createEditableValues(
-				"element-text",
-				StringBundler.concat(
-					"<p><a href=\"tel:1123445566\">", text,
-					"</a><a href=\"sms:+34600000000\">", text,
-					"</a><a href=\"javascript:alert(1)\">", text, "</a></p>")));
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.security.antisamy.internal." +
+					"AntiSamySanitizerImpl",
+				LoggerTestUtil.WARN)) {
 
-		Assert.assertEquals(
-			_createEditableValues(
-				"element-text",
-				StringBundler.concat(
-					"<p><a href=\"tel:1123445566\">", text,
-					"</a><a href=\"sms:+34600000000\">", text, "</a><a>", text,
-					"</a></p>")),
-			fragmentEntryLink.getEditableValues());
+			FragmentEntryLink fragmentEntryLink = _updateFragmentEntryLink(
+				"BASIC_COMPONENT-paragraph",
+				_createEditableValues(
+					"element-text",
+					StringBundler.concat(
+						"<p><a href=\"tel:1123445566\">", text,
+						"</a><a href=\"sms:+34600000000\">", text,
+						"</a><a href=\"javascript:alert(1)\">", text,
+						"</a></p>")));
+
+			Assert.assertEquals(
+				_createEditableValues(
+					"element-text",
+					StringBundler.concat(
+						"<p><a href=\"tel:1123445566\">", text,
+						"</a><a href=\"sms:+34600000000\">", text, "</a><a>",
+						text, "</a></p>")),
+				fragmentEntryLink.getEditableValues());
+		}
 	}
 
 	private void _testUpdateFragmentEntryLinkWithHTMLField() throws Exception {
@@ -795,9 +808,6 @@ public class FragmentEntryLinkModelListenerTest {
 
 	@Inject
 	private Portal _portal;
-
-	@Inject
-	private PortletPreferencesFactory _portletPreferencesFactory;
 
 	@Inject
 	private PortletPreferencesLocalService _portletPreferencesLocalService;

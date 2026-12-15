@@ -5,7 +5,6 @@
 
 package com.liferay.portal.workflow.kaleo.runtime.internal;
 
-import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
@@ -14,7 +13,6 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.WorkflowDefinitionLink;
-import com.liferay.portal.kernel.search.BaseModelSearchResult;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -29,27 +27,28 @@ import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionCallbackUtil;
 import com.liferay.portal.kernel.transaction.Transactional;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
-import com.liferay.portal.kernel.workflow.DefaultWorkflowTransition;
 import com.liferay.portal.kernel.workflow.RequiredWorkflowDefinitionException;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowDefinition;
 import com.liferay.portal.kernel.workflow.WorkflowDefinitionFileException;
 import com.liferay.portal.kernel.workflow.WorkflowException;
 import com.liferay.portal.kernel.workflow.WorkflowInstance;
-import com.liferay.portal.kernel.workflow.WorkflowTransition;
-import com.liferay.portal.kernel.workflow.search.WorkflowModelSearchResult;
 import com.liferay.portal.workflow.constants.WorkflowDefinitionConstants;
 import com.liferay.portal.workflow.kaleo.KaleoWorkflowModelConverter;
+import com.liferay.portal.workflow.kaleo.definition.Condition;
 import com.liferay.portal.workflow.kaleo.definition.Definition;
 import com.liferay.portal.workflow.kaleo.definition.ExecutionType;
-import com.liferay.portal.workflow.kaleo.definition.deployment.WorkflowDeployer;
+import com.liferay.portal.workflow.kaleo.definition.Node;
+import com.liferay.portal.workflow.kaleo.definition.State;
+import com.liferay.portal.workflow.kaleo.definition.Task;
+import com.liferay.portal.workflow.kaleo.definition.Transition;
+import com.liferay.portal.workflow.kaleo.definition.exception.KaleoDefinitionValidationException;
 import com.liferay.portal.workflow.kaleo.definition.parser.WorkflowModelParser;
 import com.liferay.portal.workflow.kaleo.definition.parser.WorkflowValidator;
-import com.liferay.portal.workflow.kaleo.exception.NoSuchInstanceException;
 import com.liferay.portal.workflow.kaleo.model.KaleoDefinition;
+import com.liferay.portal.workflow.kaleo.model.KaleoDefinitionVersion;
 import com.liferay.portal.workflow.kaleo.model.KaleoInstance;
 import com.liferay.portal.workflow.kaleo.model.KaleoInstanceToken;
 import com.liferay.portal.workflow.kaleo.model.KaleoNode;
@@ -58,7 +57,6 @@ import com.liferay.portal.workflow.kaleo.model.KaleoTaskAssignmentInstance;
 import com.liferay.portal.workflow.kaleo.model.KaleoTaskInstanceToken;
 import com.liferay.portal.workflow.kaleo.model.KaleoTimer;
 import com.liferay.portal.workflow.kaleo.model.KaleoTimerInstanceToken;
-import com.liferay.portal.workflow.kaleo.model.KaleoTransition;
 import com.liferay.portal.workflow.kaleo.runtime.ExecutionContext;
 import com.liferay.portal.workflow.kaleo.runtime.KaleoSignaler;
 import com.liferay.portal.workflow.kaleo.runtime.WorkflowEngine;
@@ -66,7 +64,6 @@ import com.liferay.portal.workflow.kaleo.runtime.action.KaleoActionExecutor;
 import com.liferay.portal.workflow.kaleo.runtime.assignment.AggregateKaleoTaskAssignmentSelector;
 import com.liferay.portal.workflow.kaleo.runtime.notification.KaleoNotificationSender;
 import com.liferay.portal.workflow.kaleo.runtime.util.WorkflowContextUtil;
-import com.liferay.portal.workflow.kaleo.runtime.util.comparator.KaleoInstanceOrderByComparator;
 import com.liferay.portal.workflow.kaleo.service.KaleoDefinitionService;
 import com.liferay.portal.workflow.kaleo.service.KaleoDefinitionVersionService;
 import com.liferay.portal.workflow.kaleo.service.KaleoInstanceService;
@@ -75,9 +72,10 @@ import com.liferay.portal.workflow.kaleo.service.KaleoTaskInstanceTokenLocalServ
 
 import java.io.InputStream;
 import java.io.Serializable;
-import java.io.UnsupportedEncodingException;
 
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
+
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -98,6 +96,7 @@ public class DefaultWorkflowEngineImpl
 	extends BaseKaleoBean implements AopService, WorkflowEngine {
 
 	@Override
+	@Transactional(enabled = false)
 	public void deleteWorkflowDefinition(
 			String name, int version, ServiceContext serviceContext)
 		throws WorkflowException {
@@ -137,6 +136,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public void deleteWorkflowInstance(long workflowInstanceId)
 		throws PortalException {
 
@@ -144,6 +144,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public void deleteWorkflowInstance(
 			long workflowInstanceId, ServiceContext serviceContext)
 		throws WorkflowException {
@@ -181,7 +182,7 @@ public class DefaultWorkflowEngineImpl
 			KaleoDefinition kaleoDefinition = _fetchKaleoDefinition(
 				externalReferenceCode, definitionName, serviceContext);
 
-			WorkflowDefinition workflowDefinition = _workflowDeployer.deploy(
+			WorkflowDefinition workflowDefinition = _deploy(
 				externalReferenceCode, title, definitionName, scope, system,
 				definition, serviceContext);
 
@@ -278,214 +279,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
-	public List<String> getNextTransitionNames(
-			long workflowInstanceId, ServiceContext serviceContext)
-		throws WorkflowException {
-
-		return TransformUtil.transform(
-			getNextWorkflowTransitions(workflowInstanceId, serviceContext),
-			WorkflowTransition::getName);
-	}
-
-	@Override
-	public List<WorkflowTransition> getNextWorkflowTransitions(
-			long workflowInstanceId, ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			KaleoInstance kaleoInstance =
-				kaleoInstanceLocalService.getKaleoInstance(workflowInstanceId);
-
-			KaleoInstanceToken rootKaleoInstanceToken =
-				kaleoInstance.getRootKaleoInstanceToken(null, serviceContext);
-
-			List<WorkflowTransition> workflowTransitions = new ArrayList<>();
-
-			getNextWorkflowTransitions(
-				rootKaleoInstanceToken, workflowTransitions);
-
-			return workflowTransitions;
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public WorkflowInstance getWorkflowInstance(long workflowInstanceId)
-		throws PortalException {
-
-		return _kaleoWorkflowModelConverter.toWorkflowInstance(
-			_kaleoInstanceService.getKaleoInstance(workflowInstanceId));
-	}
-
-	@Override
-	public WorkflowInstance getWorkflowInstance(
-			long workflowInstanceId, ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			KaleoInstance kaleoInstance = null;
-
-			if (serviceContext.getUserId() > 0) {
-				kaleoInstance = kaleoInstanceLocalService.fetchKaleoInstance(
-					workflowInstanceId, serviceContext.getCompanyId(),
-					serviceContext.getUserId());
-			}
-			else {
-				kaleoInstance = kaleoInstanceLocalService.getKaleoInstance(
-					workflowInstanceId);
-
-				if (kaleoInstance.getCompanyId() !=
-						serviceContext.getCompanyId()) {
-
-					throw new NoSuchInstanceException(
-						"No KaleoInstance exists with the primary key " +
-							workflowInstanceId);
-				}
-			}
-
-			if (kaleoInstance != null) {
-				return _kaleoWorkflowModelConverter.toWorkflowInstance(
-					kaleoInstance);
-			}
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-
-		return null;
-	}
-
-	@Override
-	public int getWorkflowInstanceCount(
-			Long userId, String assetClassName, Long assetClassPK,
-			Boolean completed, ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return kaleoInstanceLocalService.getKaleoInstancesCount(
-				userId, assetClassName, assetClassPK, completed,
-				serviceContext);
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public int getWorkflowInstanceCount(
-			Long userId, String[] assetClassNames, Boolean completed,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return kaleoInstanceLocalService.getKaleoInstancesCount(
-				userId, assetClassNames, completed, serviceContext);
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public int getWorkflowInstanceCount(
-			String workflowDefinitionName, int workflowDefinitionVersion,
-			boolean completed, ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return kaleoInstanceLocalService.getKaleoInstancesCount(
-				workflowDefinitionName, workflowDefinitionVersion, completed,
-				serviceContext);
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public List<WorkflowInstance> getWorkflowInstances(
-			Long userId, String assetClassName, Long assetClassPK,
-			Boolean completed, int start, int end,
-			OrderByComparator<WorkflowInstance> orderByComparator,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return _toWorkflowInstances(
-				kaleoInstanceLocalService.getKaleoInstances(
-					userId, assetClassName, assetClassPK, completed, start, end,
-					KaleoInstanceOrderByComparator.getOrderByComparator(
-						orderByComparator, _kaleoWorkflowModelConverter,
-						serviceContext),
-					serviceContext));
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public List<WorkflowInstance> getWorkflowInstances(
-			Long userId, String[] assetClassNames, Boolean completed, int start,
-			int end, OrderByComparator<WorkflowInstance> orderByComparator,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return _toWorkflowInstances(
-				kaleoInstanceLocalService.getKaleoInstances(
-					userId, assetClassNames, completed, start, end,
-					KaleoInstanceOrderByComparator.getOrderByComparator(
-						orderByComparator, _kaleoWorkflowModelConverter,
-						serviceContext),
-					serviceContext));
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public List<WorkflowInstance> getWorkflowInstances(
-			String workflowDefinitionName, int workflowDefinitionVersion,
-			boolean completed, int start, int end,
-			OrderByComparator<WorkflowInstance> orderByComparator,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return _toWorkflowInstances(
-				kaleoInstanceLocalService.getKaleoInstances(
-					workflowDefinitionName, workflowDefinitionVersion,
-					completed, start, end,
-					KaleoInstanceOrderByComparator.getOrderByComparator(
-						orderByComparator, _kaleoWorkflowModelConverter,
-						serviceContext),
-					serviceContext));
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance liberalStartWorkflowInstance(
 			String workflowDefinitionName, Integer workflowDefinitionVersion,
 			String transitionName, Map<String, Serializable> workflowContext,
@@ -524,7 +318,7 @@ public class DefaultWorkflowEngineImpl
 			KaleoDefinition kaleoDefinition = _fetchKaleoDefinition(
 				externalReferenceCode, definitionName, serviceContext);
 
-			WorkflowDefinition workflowDefinition = _workflowDeployer.save(
+			WorkflowDefinition workflowDefinition = _save(
 				externalReferenceCode, title, definitionName, scope, system,
 				definition, serviceContext);
 
@@ -543,83 +337,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
-	public List<WorkflowInstance> search(
-			Long userId, Boolean active, String assetClassName,
-			String assetTitle, String assetDescription, String nodeName,
-			String kaleoDefinitionName, Boolean completed, int start, int end,
-			OrderByComparator<WorkflowInstance> orderByComparator,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			WorkflowModelSearchResult<WorkflowInstance>
-				workflowModelSearchResult = searchWorkflowInstances(
-					userId, active, assetClassName, assetTitle,
-					assetDescription, nodeName, kaleoDefinitionName, completed,
-					false, start, end, orderByComparator, serviceContext);
-
-			return workflowModelSearchResult.getWorkflowModels();
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public int searchCount(
-			Long userId, Boolean active, String assetClassName,
-			String assetTitle, String assetDescription, String nodeName,
-			String kaleoDefinitionName, Boolean completed,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			return kaleoInstanceLocalService.searchCount(
-				userId, active, assetClassName, assetTitle, assetDescription,
-				nodeName, kaleoDefinitionName, completed, serviceContext);
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
-	public WorkflowModelSearchResult<WorkflowInstance> searchWorkflowInstances(
-			Long userId, Boolean active, String assetClassName,
-			String assetTitle, String assetDescription, String nodeName,
-			String kaleoDefinitionName, Boolean completed,
-			boolean searchByActiveWorkflowHandlers, int start, int end,
-			OrderByComparator<WorkflowInstance> orderByComparator,
-			ServiceContext serviceContext)
-		throws WorkflowException {
-
-		try {
-			BaseModelSearchResult<KaleoInstance> baseModelSearchResult =
-				kaleoInstanceLocalService.searchKaleoInstances(
-					userId, active, assetClassName, assetTitle,
-					assetDescription, nodeName, kaleoDefinitionName, completed,
-					searchByActiveWorkflowHandlers, start, end,
-					KaleoInstanceOrderByComparator.getOrderByComparator(
-						orderByComparator, _kaleoWorkflowModelConverter,
-						serviceContext),
-					serviceContext);
-
-			return new WorkflowModelSearchResult<>(
-				_toWorkflowInstances(baseModelSearchResult.getBaseModels()),
-				baseModelSearchResult.getLength());
-		}
-		catch (WorkflowException workflowException) {
-			throw workflowException;
-		}
-		catch (Exception exception) {
-			throw new WorkflowException(exception);
-		}
-	}
-
-	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance signalWorkflowInstance(
 			long workflowInstanceId, String transitionName,
 			Map<String, Serializable> workflowContext,
@@ -632,6 +350,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance signalWorkflowInstance(
 			long workflowInstanceId, String transitionName,
 			Map<String, Serializable> workflowContext,
@@ -689,6 +408,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance startWorkflowInstance(
 			String workflowDefinitionName, Integer workflowDefinitionVersion,
 			String transitionName, Map<String, Serializable> workflowContext,
@@ -701,6 +421,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance startWorkflowInstance(
 			String workflowDefinitionName, Integer workflowDefinitionVersion,
 			String transitionName, Map<String, Serializable> workflowContext,
@@ -724,6 +445,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance updateContext(
 			long workflowInstanceId, Map<String, Serializable> workflowContext)
 		throws PortalException {
@@ -734,6 +456,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance updateContext(
 			long workflowInstanceId, Map<String, Serializable> workflowContext,
 			ServiceContext serviceContext)
@@ -755,6 +478,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public WorkflowInstance updateWorkflowInstanceActive(
 			long userId, long companyId, long workflowInstanceId,
 			boolean active)
@@ -779,6 +503,7 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	@Override
+	@Transactional(enabled = false)
 	public void validateWorkflowDefinition(InputStream inputStream)
 		throws WorkflowException {
 
@@ -797,41 +522,25 @@ public class DefaultWorkflowEngineImpl
 		}
 	}
 
-	protected void getNextWorkflowTransitions(
-			KaleoInstanceToken kaleoInstanceToken,
-			List<WorkflowTransition> workflowTransitions)
-		throws Exception {
+	private KaleoDefinition _addOrUpdateKaleoDefinition(
+			String externalReferenceCode, String title, String name,
+			String scope, boolean system, Definition definition,
+			ServiceContext serviceContext)
+		throws PortalException {
 
-		if (kaleoInstanceToken.hasIncompleteChildrenKaleoInstanceToken()) {
-			List<KaleoInstanceToken> incompleteChildrenKaleoInstanceTokens =
-				kaleoInstanceToken.getIncompleteChildrenKaleoInstanceTokens();
+		KaleoDefinition kaleoDefinition = _fetchKaleoDefinition(
+			externalReferenceCode, name, serviceContext);
 
-			for (KaleoInstanceToken incompleteChildrenKaleoInstanceToken :
-					incompleteChildrenKaleoInstanceTokens) {
-
-				getNextWorkflowTransitions(
-					incompleteChildrenKaleoInstanceToken, workflowTransitions);
-			}
+		if (kaleoDefinition == null) {
+			return _kaleoDefinitionService.addKaleoDefinition(
+				externalReferenceCode, name, title, definition.getDescription(),
+				definition.getContent(), scope, system, 1, serviceContext);
 		}
-		else {
-			KaleoNode kaleoNode = kaleoInstanceToken.getCurrentKaleoNode();
 
-			for (KaleoTransition kaleoTransition :
-					kaleoNode.getKaleoTransitions()) {
-
-				workflowTransitions.add(
-					new DefaultWorkflowTransition() {
-						{
-							setLabelMap(kaleoTransition.getLabelMap());
-							setName(kaleoTransition.getName());
-							setSourceNodeName(
-								kaleoTransition.getSourceKaleoNodeName());
-							setTargetNodeName(
-								kaleoTransition.getTargetKaleoNodeName());
-						}
-					});
-			}
-		}
+		return _kaleoDefinitionService.updateKaleoDefinition(
+			externalReferenceCode, kaleoDefinition.getKaleoDefinitionId(),
+			title, definition.getDescription(), definition.getContent(), system,
+			serviceContext);
 	}
 
 	private void _checkPermissions(String scope, ServiceContext serviceContext)
@@ -852,6 +561,105 @@ public class DefaultWorkflowEngineImpl
 
 		_portletResourcePermission.check(
 			permissionChecker, groupId, ActionKeys.ADD_DEFINITION);
+	}
+
+	private WorkflowDefinition _deploy(
+			String externalReferenceCode, String title, String name,
+			String scope, boolean system, Definition definition,
+			ServiceContext serviceContext)
+		throws PortalException {
+
+		KaleoDefinition kaleoDefinition = _addOrUpdateKaleoDefinition(
+			externalReferenceCode, title, name, scope, system, definition,
+			serviceContext);
+
+		KaleoDefinitionVersion kaleoDefinitionVersion =
+			kaleoDefinitionVersionLocalService.
+				fetchLatestKaleoDefinitionVersion(
+					kaleoDefinition.getCompanyId(), kaleoDefinition.getName());
+
+		long kaleoDefinitionVersionId =
+			kaleoDefinitionVersion.getKaleoDefinitionVersionId();
+
+		Map<String, KaleoNode> kaleoNodesMap = new HashMap<>();
+
+		for (Node node : definition.getNodes()) {
+			KaleoNode kaleoNode = kaleoNodeLocalService.addKaleoNode(
+				kaleoDefinition.getKaleoDefinitionId(),
+				kaleoDefinitionVersionId, node, serviceContext);
+
+			kaleoNodesMap.put(node.getName(), kaleoNode);
+
+			if (node instanceof Condition condition) {
+				kaleoConditionLocalService.addKaleoCondition(
+					kaleoDefinition.getKaleoDefinitionId(),
+					kaleoDefinitionVersionId, kaleoNode.getKaleoNodeId(),
+					condition, serviceContext);
+			}
+			else if (node instanceof Task task) {
+				kaleoTaskLocalService.addKaleoTask(
+					kaleoDefinition.getKaleoDefinitionId(),
+					kaleoDefinitionVersionId, kaleoNode.getKaleoNodeId(), task,
+					serviceContext);
+			}
+		}
+
+		for (Node node : definition.getNodes()) {
+			KaleoNode kaleoNode = kaleoNodesMap.get(node.getName());
+
+			for (Transition transition : node.getOutgoingTransitionsList()) {
+				Node sourceNode = transition.getSourceNode();
+
+				KaleoNode sourceKaleoNode = kaleoNodesMap.get(
+					sourceNode.getName());
+
+				if (sourceKaleoNode == null) {
+					throw new KaleoDefinitionValidationException.
+						MustSetSourceNode(sourceNode.getDefaultLabel());
+				}
+
+				Node targetNode = transition.getTargetNode();
+
+				KaleoNode targetKaleoNode = kaleoNodesMap.get(
+					targetNode.getName());
+
+				if (targetKaleoNode == null) {
+					throw new KaleoDefinitionValidationException.
+						MustSetTargetNode(targetNode.getDefaultLabel());
+				}
+
+				kaleoTransitionLocalService.addKaleoTransition(
+					kaleoNode.getKaleoDefinitionId(),
+					kaleoNode.getKaleoDefinitionVersionId(),
+					kaleoNode.getKaleoNodeId(), transition, sourceKaleoNode,
+					targetKaleoNode, serviceContext);
+			}
+		}
+
+		State initialState = definition.getInitialState();
+
+		if (initialState == null) {
+			throw new KaleoDefinitionValidationException.
+				MustSetInitialStateNode();
+		}
+
+		KaleoNode kaleoNode = kaleoNodesMap.get(initialState.getName());
+
+		kaleoDefinitionLocalService.activateKaleoDefinition(
+			kaleoDefinition.getKaleoDefinitionId(), kaleoDefinitionVersionId,
+			kaleoNode.getKaleoNodeId(), serviceContext);
+
+		kaleoDefinitionVersion =
+			kaleoDefinitionVersionLocalService.fetchKaleoDefinitionVersion(
+				kaleoDefinitionVersionId);
+
+		kaleoDefinitionVersion.getKaleoNodeKaleoActions(0L);
+		kaleoDefinitionVersion.getKaleoNodeKaleoNotifications(0L);
+		kaleoDefinitionVersion.getKaleoNodeKaleoTransitions(0L);
+
+		return _kaleoWorkflowModelConverter.toWorkflowDefinition(
+			kaleoDefinitionLocalService.getKaleoDefinition(
+				kaleoDefinition.getKaleoDefinitionId()));
 	}
 
 	private void _executeTimer(ExecutionContext executionContext)
@@ -919,14 +727,9 @@ public class DefaultWorkflowEngineImpl
 				_log.debug(workflowDefinitionFileException);
 			}
 
-			try {
-				return new Definition(
-					StringPool.BLANK, StringPool.BLANK,
-					new String(bytes, "UTF-8"), 0);
-			}
-			catch (UnsupportedEncodingException unsupportedEncodingException) {
-				throw new WorkflowException(unsupportedEncodingException);
-			}
+			return new Definition(
+				StringPool.BLANK, StringPool.BLANK,
+				new String(bytes, StandardCharsets.UTF_8), 0);
 		}
 		catch (WorkflowException workflowException) {
 			throw workflowException;
@@ -995,13 +798,18 @@ public class DefaultWorkflowEngineImpl
 			executionContext.getServiceContext());
 	}
 
-	private List<WorkflowInstance> _toWorkflowInstances(
-		List<KaleoInstance> kaleoInstances) {
+	private WorkflowDefinition _save(
+			String externalReferenceCode, String title, String name,
+			String scope, boolean system, Definition definition,
+			ServiceContext serviceContext)
+		throws PortalException {
 
-		return TransformUtil.transform(
-			kaleoInstances,
-			kaleoInstance -> _kaleoWorkflowModelConverter.toWorkflowInstance(
-				kaleoInstance));
+		KaleoDefinition kaleoDefinition = _addOrUpdateKaleoDefinition(
+			externalReferenceCode, title, name, scope, system, definition,
+			serviceContext);
+
+		return _kaleoWorkflowModelConverter.toWorkflowDefinition(
+			kaleoDefinition);
 	}
 
 	private KaleoInstance _updateContext(
@@ -1013,9 +821,8 @@ public class DefaultWorkflowEngineImpl
 	}
 
 	private void _updateWorkflowDefinitionLinks(
-			long companyId, KaleoDefinition kaleoDefinition,
-			WorkflowDefinition workflowDefinition)
-		throws PortalException {
+		long companyId, KaleoDefinition kaleoDefinition,
+		WorkflowDefinition workflowDefinition) {
 
 		if (kaleoDefinition == null) {
 			return;
@@ -1082,9 +889,6 @@ public class DefaultWorkflowEngineImpl
 
 	@Reference
 	private UserLocalService _userLocalService;
-
-	@Reference
-	private WorkflowDeployer _workflowDeployer;
 
 	@Reference
 	private WorkflowModelParser _workflowModelParser;

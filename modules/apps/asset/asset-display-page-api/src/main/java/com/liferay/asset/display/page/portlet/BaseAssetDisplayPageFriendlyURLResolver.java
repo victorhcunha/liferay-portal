@@ -35,7 +35,7 @@ import com.liferay.layout.display.page.constants.LayoutDisplayPageWebKeys;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryService;
 import com.liferay.layout.page.template.util.LayoutPageTemplateEntryUtil;
-import com.liferay.layout.seo.template.LayoutSEOTemplateProcessor;
+import com.liferay.layout.seo.util.LayoutSEOTemplateProcessorUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.petra.string.StringUtil;
@@ -394,9 +394,6 @@ public abstract class BaseAssetDisplayPageFriendlyURLResolver
 	protected LayoutPageTemplateEntryService layoutPageTemplateEntryService;
 
 	@Reference
-	protected LayoutSEOTemplateProcessor layoutSEOTemplateProcessor;
-
-	@Reference
 	protected Portal portal;
 
 	private <T> AssetEntry _getAssetEntry(
@@ -482,6 +479,10 @@ public abstract class BaseAssetDisplayPageFriendlyURLResolver
 		long groupId,
 		LayoutDisplayPageObjectProvider<?> layoutDisplayPageObjectProvider,
 		LayoutDisplayPageProvider<?> layoutDisplayPageProvider) {
+
+		if (DesignLibraryUtil.isDesignLibraryScope(groupId)) {
+			return null;
+		}
 
 		AssetDisplayPageEntry assetDisplayPageEntry = getAssetDisplayPageEntry(
 			groupId, layoutDisplayPageObjectProvider);
@@ -575,7 +576,7 @@ public abstract class BaseAssetDisplayPageFriendlyURLResolver
 			return null;
 		}
 
-		return layoutSEOTemplateProcessor.processTemplate(
+		return LayoutSEOTemplateProcessorUtil.processTemplate(
 			template, infoItemFieldValues, locale);
 	}
 

@@ -644,6 +644,7 @@ public class JournalDisplayContext {
 
 		_folderId = BeanParamUtil.getLong(
 			getFolder(), _httpServletRequest, "folderId",
+			JournalFolder::getFolderId,
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
 
 		return _folderId;
@@ -1329,7 +1330,11 @@ public class JournalDisplayContext {
 	}
 
 	public boolean isNavigationStructure() {
-		return Objects.equals(getNavigation(), "structure");
+		if (!isHighlightedDDMStructure() && (getDDMStructureId() > 0)) {
+			return true;
+		}
+
+		return false;
 	}
 
 	public boolean isSearch() {

@@ -5,9 +5,9 @@
 
 package com.liferay.launch.internal.set.publisher;
 
-import com.liferay.launch.entry.manager.LaunchEntryManager;
-import com.liferay.launch.entry.manager.LaunchEntryManagerRegistry;
+import com.liferay.launch.internal.background.task.LaunchSetPublishBackgroundTaskExecutor;
 import com.liferay.launch.internal.constants.LaunchDestinationNames;
+import com.liferay.launch.internal.set.util.LaunchSetUtil;
 import com.liferay.launch.set.publisher.LaunchSetPublisher;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectRelationship;
@@ -15,22 +15,27 @@ import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
+import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.messaging.Message;
 import com.liferay.portal.kernel.scheduler.SchedulerEngineHelper;
+import com.liferay.portal.kernel.scheduler.SchedulerException;
 import com.liferay.portal.kernel.scheduler.StorageType;
 import com.liferay.portal.kernel.scheduler.TriggerFactory;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
-import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.io.Serializable;
 
 import java.util.Date;
 import java.util.Map;
+import java.util.Objects;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -43,9 +48,9 @@ import org.osgi.service.component.annotations.Reference;
 public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 
 	@Override
-	public void publish(long launchSetId) throws PortalException {
+	public void publish(long launchSetId, long userId) throws PortalException {
 		ObjectEntry launchSetObjectEntry =
-			_objectEntryLocalService.getObjectEntry(launchSetId);
+			LaunchSetUtil.getLaunchSetObjectEntry(launchSetId);
 
 		if (launchSetObjectEntry.getStatus() ==
 				WorkflowConstants.STATUS_APPROVED) {
@@ -54,52 +59,22 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 				"Launch set " + launchSetId + " was already published");
 		}
 
-		ObjectRelationship objectRelationship =
-			_objectRelationshipLocalService.getObjectRelationship(
-				launchSetObjectEntry.getObjectDefinitionId(),
-				"launchSetToLaunchEntries");
+		_validateNotBeingPublished(launchSetId);
 
-		ServiceContext serviceContext =
-			ServiceContextThreadLocal.getServiceContext();
+		_deleteLaunchSetErrors(launchSetObjectEntry);
 
-		for (ObjectEntry launchEntryObjectEntry :
-				_objectEntryLocalService.getOneToManyObjectEntries(
-					launchSetObjectEntry.getGroupId(),
-					objectRelationship.getObjectRelationshipId(), null, false,
-					launchSetObjectEntry.getObjectEntryId(), true, null,
-					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null)) {
-
-			Map<String, Serializable> values =
-				launchEntryObjectEntry.getValues();
-
-			String className = MapUtil.getString(values, "className");
-
-			LaunchEntryManager launchEntryManager =
-				_launchEntryManagerRegistry.getLaunchEntryManager(className);
-
-			if (launchEntryManager == null) {
-				throw new PortalException(
-					"No launch entry manager exists for " + className);
-			}
-
-			LaunchEntryManager.Version version =
-				launchEntryManager.publishDraft(
-					MapUtil.getLong(values, "classPK"),
-					MapUtil.getLong(values, "draftId"));
-
-			values.put("draftId", 0L);
-			values.put("versionKey", version.getVersionKey());
-
-			_objectEntryLocalService.updateObjectEntry(
-				serviceContext.getUserId(),
-				launchEntryObjectEntry.getObjectEntryId(),
-				launchEntryObjectEntry.getObjectEntryFolderId(), values,
-				serviceContext);
-		}
-
-		_objectEntryLocalService.updateStatus(
-			serviceContext.getUserId(), launchSetId,
-			WorkflowConstants.STATUS_APPROVED, serviceContext);
+		_backgroundTaskManager.addBackgroundTask(
+			userId, BackgroundTaskConstants.GROUP_ID_DEFAULT,
+			String.valueOf(launchSetId), null,
+			LaunchSetPublishBackgroundTaskExecutor.class,
+			HashMapBuilder.<String, Serializable>put(
+				"launchSetId", launchSetId
+			).put(
+				"scheduled",
+				launchSetObjectEntry.getStatus() ==
+					WorkflowConstants.STATUS_SCHEDULED
+			).build(),
+			null);
 	}
 
 	@Override
@@ -107,7 +82,7 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 		throws PortalException {
 
 		ObjectEntry launchSetObjectEntry =
-			_objectEntryLocalService.getObjectEntry(launchSetId);
+			LaunchSetUtil.getLaunchSetObjectEntry(launchSetId);
 
 		if (launchSetObjectEntry.getStatus() !=
 				WorkflowConstants.STATUS_DRAFT) {
@@ -116,11 +91,22 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 				"Launch set " + launchSetId + " must be open to be scheduled");
 		}
 
-		if ((date == null) || !date.after(new Date())) {
-			throw new PortalException(
+		if ((date == null) ||
+			(date.getTime() < (System.currentTimeMillis() + Time.MINUTE))) {
+
+			SchedulerException schedulerException = new SchedulerException(
 				"Launch set " + launchSetId +
-					" must be scheduled for a future date");
+					" must be scheduled at least one minute in the future");
+
+			schedulerException.setType(
+				SchedulerException.TYPE_INVALID_START_DATE);
+
+			throw schedulerException;
 		}
+
+		_validateNotBeingPublished(launchSetId);
+
+		_deleteLaunchSetErrors(launchSetObjectEntry);
 
 		ServiceContext serviceContext = _createServiceContext(
 			launchSetObjectEntry, userId);
@@ -138,6 +124,8 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 		message.put("launchSetId", launchSetId);
 		message.put("userId", userId);
 
+		_deleteJob(launchSetObjectEntry);
+
 		_schedulerEngineHelper.schedule(
 			_triggerFactory.createTrigger(
 				_getJobName(launchSetObjectEntry),
@@ -150,34 +138,27 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 	@Override
 	public void unschedulePublish(long launchSetId) throws PortalException {
 		ObjectEntry launchSetObjectEntry =
-			_objectEntryLocalService.fetchObjectEntry(launchSetId);
+			LaunchSetUtil.getLaunchSetObjectEntry(launchSetId);
 
-		if (launchSetObjectEntry == null) {
-			return;
-		}
+		_validateNotPublishing(launchSetId);
 
-		_schedulerEngineHelper.delete(
-			_getJobName(launchSetObjectEntry),
-			LaunchDestinationNames.LAUNCH_SET_SCHEDULED_PUBLISH,
-			StorageType.PERSISTED);
-
-		if (launchSetObjectEntry.getStatus() !=
+		if (launchSetObjectEntry.getStatus() ==
 				WorkflowConstants.STATUS_SCHEDULED) {
 
-			return;
+			long userId = PrincipalThreadLocal.getUserId();
+
+			ServiceContext serviceContext = _createServiceContext(
+				launchSetObjectEntry, userId);
+
+			_objectEntryLocalService.updateStatus(
+				userId, launchSetId, WorkflowConstants.STATUS_DRAFT,
+				serviceContext);
+
+			_updateScheduledDate(
+				null, launchSetObjectEntry, serviceContext, userId);
 		}
 
-		long userId = PrincipalThreadLocal.getUserId();
-
-		ServiceContext serviceContext = _createServiceContext(
-			launchSetObjectEntry, userId);
-
-		_objectEntryLocalService.updateStatus(
-			userId, launchSetId, WorkflowConstants.STATUS_DRAFT,
-			serviceContext);
-
-		_updateScheduledDate(
-			null, launchSetObjectEntry, serviceContext, userId);
+		_deleteJob(launchSetObjectEntry);
 	}
 
 	private ServiceContext _createServiceContext(
@@ -190,6 +171,35 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
 		return serviceContext;
+	}
+
+	private void _deleteJob(ObjectEntry launchSetObjectEntry)
+		throws PortalException {
+
+		_schedulerEngineHelper.delete(
+			_getJobName(launchSetObjectEntry),
+			LaunchDestinationNames.LAUNCH_SET_SCHEDULED_PUBLISH,
+			StorageType.PERSISTED);
+	}
+
+	private void _deleteLaunchSetErrors(ObjectEntry launchSetObjectEntry)
+		throws PortalException {
+
+		ObjectRelationship objectRelationship =
+			_objectRelationshipLocalService.getObjectRelationship(
+				launchSetObjectEntry.getObjectDefinitionId(),
+				"launchSetToLaunchSetErrors");
+
+		for (ObjectEntry launchSetErrorObjectEntry :
+				_objectEntryLocalService.getRelatedObjectEntries(
+					launchSetObjectEntry.getGroupId(),
+					objectRelationship.getObjectRelationshipId(), null, false,
+					launchSetObjectEntry.getObjectEntryId(), true, null,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null)) {
+
+			_objectEntryLocalService.deleteObjectEntry(
+				launchSetErrorObjectEntry);
+		}
 	}
 
 	private String _getJobName(ObjectEntry launchSetObjectEntry) {
@@ -213,8 +223,42 @@ public class LaunchSetPublisherImpl implements LaunchSetPublisher {
 			serviceContext);
 	}
 
+	private void _validateNotBeingPublished(long launchSetId)
+		throws PortalException {
+
+		int backgroundTasksCount =
+			_backgroundTaskManager.getBackgroundTasksCount(
+				BackgroundTaskConstants.GROUP_ID_DEFAULT,
+				String.valueOf(launchSetId),
+				LaunchSetPublishBackgroundTaskExecutor.class.getName(), false);
+
+		if (backgroundTasksCount > 0) {
+			throw new PortalException(
+				"Launch set " + launchSetId + " is already being published");
+		}
+	}
+
+	private void _validateNotPublishing(long launchSetId)
+		throws PortalException {
+
+		for (BackgroundTask backgroundTask :
+				_backgroundTaskManager.getBackgroundTasks(
+					BackgroundTaskConstants.GROUP_ID_DEFAULT,
+					LaunchSetPublishBackgroundTaskExecutor.class.getName(),
+					BackgroundTaskConstants.STATUS_IN_PROGRESS)) {
+
+			if (Objects.equals(
+					backgroundTask.getName(), String.valueOf(launchSetId))) {
+
+				throw new PortalException(
+					"Launch set " + launchSetId +
+						" is already being published");
+			}
+		}
+	}
+
 	@Reference
-	private LaunchEntryManagerRegistry _launchEntryManagerRegistry;
+	private BackgroundTaskManager _backgroundTaskManager;
 
 	@Reference
 	private ObjectEntryLocalService _objectEntryLocalService;

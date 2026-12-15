@@ -41,7 +41,7 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.search.configuration.DefaultSearchResultPermissionFilterConfiguration;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
+import com.liferay.portal.search.constants.SearchContextAttributes;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
 
@@ -313,11 +313,14 @@ public class GetContentDashboardItemsXlsMVCResourceCommand
 			start
 		).build();
 
+		searchContext.setAttribute(
+			SearchContextAttributes.ATTRIBUTE_KEY_FALLBACK_TO_LAST_PAGE,
+			Boolean.FALSE);
+
 		return _searcher.search(
 			ContentDashboardSearchRequestBuilderUtil.builder(
 				_contentDashboardItemFactoryRegistry,
-				_infoSearchClassMapperRegistry, searchContext,
-				_searchRequestBuilderFactory
+				_infoSearchClassMapperRegistry, searchContext
 			).build());
 	}
 
@@ -411,9 +414,6 @@ public class GetContentDashboardItemsXlsMVCResourceCommand
 	private Portal _portal;
 
 	@Reference
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
-
-	@Reference
 	private Searcher _searcher;
 
 	private class WorkbookBuilder {
@@ -469,7 +469,7 @@ public class GetContentDashboardItemsXlsMVCResourceCommand
 		private Row _row;
 		private short _rowIndex;
 		private final Sheet _sheet;
-		private Workbook _workbook = new HSSFWorkbook();
+		private final Workbook _workbook = new HSSFWorkbook();
 
 	}
 

@@ -18,7 +18,6 @@ import com.liferay.portal.kernel.search.Indexable;
 import com.liferay.portal.kernel.search.IndexableType;
 import com.liferay.portal.kernel.service.BaseLocalService;
 import com.liferay.portal.kernel.service.PersistedModelLocalService;
-import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.transaction.Isolation;
 import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.Transactional;
@@ -71,15 +70,6 @@ public interface CommerceAddressRestrictionLocalService
 	public CommerceAddressRestriction addCommerceAddressRestriction(
 			long userId, long groupId, String className, long classPK,
 			long countryId)
-		throws PortalException;
-
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public CommerceAddressRestriction addCommerceAddressRestriction(
-			String className, long classPK, long countryId,
-			ServiceContext serviceContext)
 		throws PortalException;
 
 	/**
@@ -215,10 +205,6 @@ public interface CommerceAddressRestrictionLocalService
 		long commerceAddressRestrictionId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public CommerceAddressRestriction fetchCommerceAddressRestriction(
-		String className, long classPK, long countryId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
 
 	/**
@@ -306,4 +292,4 @@ public interface CommerceAddressRestrictionLocalService
 		CommerceAddressRestriction commerceAddressRestriction);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1466342325
+// LIFERAY-SERVICE-BUILDER-HASH:558974858

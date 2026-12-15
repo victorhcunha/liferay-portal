@@ -18,7 +18,7 @@ import com.liferay.portal.search.opensearch2.internal.aggregation.OpenSearchAggr
 import com.liferay.portal.search.opensearch2.internal.aggregation.OpenSearchAggregationResultsTranslator;
 import com.liferay.portal.search.opensearch2.internal.aggregation.OpenSearchPipelineAggregationResultTranslator;
 import com.liferay.portal.search.opensearch2.internal.aggregation.PipelineAggregationResultTranslatorFactory;
-import com.liferay.portal.search.opensearch2.internal.hits.HitsMetadataTranslator;
+import com.liferay.portal.search.opensearch2.internal.hits.HitsMetadataTranslatorUtil;
 import com.liferay.portal.search.opensearch2.internal.search.response.SearchResponseTranslator;
 import com.liferay.portal.search.opensearch2.internal.util.SetterUtil;
 import com.liferay.portal.search.searcher.SearchTimeValue;
@@ -70,8 +70,7 @@ public class SearchSearchResponseAssembler
 	public AggregationResultTranslator createAggregationResultTranslator(
 		Aggregate aggregate) {
 
-		return new OpenSearchAggregationResultTranslator(
-			aggregate, new HitsMetadataTranslator());
+		return new OpenSearchAggregationResultTranslator(aggregate);
 	}
 
 	@Override
@@ -125,6 +124,10 @@ public class SearchSearchResponseAssembler
 			openSearchAggregationResultsTranslator.translate(aggregates);
 
 		for (AggregationResult aggregationResult : aggregationResults) {
+			if (aggregationResult == null) {
+				continue;
+			}
+
 			searchSearchResponse.addAggregationResult(aggregationResult);
 		}
 	}
@@ -142,11 +145,8 @@ public class SearchSearchResponseAssembler
 		SearchSearchResponse searchSearchResponse,
 		SearchSearchRequest searchSearchRequest) {
 
-		HitsMetadataTranslator hitsMetadataTranslator =
-			new HitsMetadataTranslator();
-
 		searchSearchResponse.setSearchHits(
-			hitsMetadataTranslator.translate(
+			HitsMetadataTranslatorUtil.translate(
 				searchSearchRequest.getAlternateUidFieldName(),
 				searchResponse.hits()));
 	}

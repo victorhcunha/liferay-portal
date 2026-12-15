@@ -590,8 +590,7 @@ public class ServicePreAction extends Action {
 	}
 
 	private LayoutComposite _getDefaultVirtualHostLayoutComposite(
-			HttpServletRequest httpServletRequest)
-		throws Exception {
+		HttpServletRequest httpServletRequest) {
 
 		Layout layout = null;
 		List<Layout> layouts = null;
@@ -2109,9 +2108,8 @@ public class ServicePreAction extends Action {
 
 		httpServletResponse.setHeader(
 			"X-Liferay-Request-Group",
-			ListUtil.toString(
-				liferayRequestGroupHeaderValues, (String)null,
-				StringPool.SPACE));
+			StringUtil.merge(
+				liferayRequestGroupHeaderValues, StringPool.SPACE));
 
 		User user = themeDisplay.getUser();
 

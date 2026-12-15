@@ -32,9 +32,8 @@ public class ClusterableAdvice extends ChainableMethodAdvice {
 
 	@Override
 	protected Object afterReturning(
-			AopMethodInvocation aopMethodInvocation, Object[] arguments,
-			Object result)
-		throws Throwable {
+		AopMethodInvocation aopMethodInvocation, Object[] arguments,
+		Object result) {
 
 		if (!ClusterInvokeThreadLocal.isEnabled()) {
 			return result;
@@ -75,12 +74,8 @@ public class ClusterableAdvice extends ChainableMethodAdvice {
 				aopMethodInvocation.getMethod(), arguments);
 		}
 
-		Method method = aopMethodInvocation.getMethod();
-
-		Class<?> returnType = method.getReturnType();
-
-		if (returnType == void.class) {
-			result = nullResult;
+		if (result == null) {
+			return nullResult;
 		}
 
 		return result;

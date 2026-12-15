@@ -12,7 +12,6 @@ import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
-import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.OrderByComparator;
 
@@ -57,37 +56,12 @@ public class CommerceAddressRestrictionLocalServiceImpl
 			commerceAddressRestriction);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public CommerceAddressRestriction addCommerceAddressRestriction(
-			String className, long classPK, long countryId,
-			ServiceContext serviceContext)
-		throws PortalException {
-
-		return commerceAddressRestrictionLocalService.
-			addCommerceAddressRestriction(
-				serviceContext.getUserId(), serviceContext.getScopeGroupId(),
-				className, classPK, countryId);
-	}
-
 	@Override
 	public void deleteCommerceAddressRestrictions(
 		String className, long classPK) {
 
 		commerceAddressRestrictionPersistence.removeByC_C(
 			_classNameLocalService.getClassNameId(className), classPK);
-	}
-
-	@Override
-	public CommerceAddressRestriction fetchCommerceAddressRestriction(
-		String className, long classPK, long countryId) {
-
-		return commerceAddressRestrictionPersistence.fetchByC_C_C(
-			_classNameLocalService.getClassNameId(className), classPK,
-			countryId);
 	}
 
 	@Override

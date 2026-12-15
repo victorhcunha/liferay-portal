@@ -15,6 +15,8 @@ import {productMenuPageTest} from '../../../fixtures/productMenuPageTest';
 import {wikiPagesTest} from '../../../fixtures/wikiPagesTest';
 import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
 import getRandomString from '../../../utils/getRandomString';
+import getPageDefinition from '../../layout-content-page-editor-web/main/utils/getPageDefinition';
+import getWidgetDefinition from '../../layout-content-page-editor-web/main/utils/getWidgetDefinition';
 
 export const test = mergeTests(
 	apiHelpersTest,
@@ -39,6 +41,16 @@ export const testWithWikiDeprecation = mergeTests(
 	loginTest(),
 	productMenuPageTest,
 	wikiPagesTest
+);
+
+const pageMenuTest = mergeTests(
+	apiHelpersTest,
+	featureFlagsTest({
+		'LPD-35013': {enabled: true},
+		'LPS-178052': {enabled: true},
+	}),
+	isolatedSiteTest,
+	loginTest()
 );
 
 test(
@@ -217,3 +229,105 @@ test('Adds an image to a wiki page through the URL tab', async ({
 
 	await expect(page.locator(`img[src*="${fileName}"]`)).toBeVisible();
 });
+
+test(
+	'My Subscriptions shows a wiki page with an apostrophe in its title in a popup',
+	{tag: '@LPD-119843'},
+	async ({apiHelpers, page, site}) => {
+		const wikiNode = await apiHelpers.headlessDelivery.postWikiNode(
+			site.id
+		);
+
+		const wikiPage = await apiHelpers.headlessDelivery.postWikiPage(
+			wikiNode.id,
+			{headline: `${getRandomString()}'s page`}
+		);
+
+		await apiHelpers.put(
+			`${apiHelpers.baseUrl}headless-delivery/v1.0/wiki-pages/${wikiPage.id}/subscribe`,
+			{failOnStatusCode: true}
+		);
+
+		await test.step('Open the wiki page with View in Popup', async () => {
+			await page.goto(
+				'/group/control_panel/manage?p_p_id=com_liferay_mysubscriptions_web_portlet_MySubscriptionsPortlet'
+			);
+
+			const viewInPopupLink = page.getByRole('link', {
+				name: 'View in Popup',
+			});
+
+			await clickAndExpectToBeVisible({
+				target: viewInPopupLink,
+				trigger: page
+					.getByRole('row', {name: wikiPage.headline})
+					.getByRole('button', {name: 'Actions'}),
+			});
+
+			await viewInPopupLink.click();
+		});
+
+		await test.step('Ensure the popup shows the wiki page title', async () => {
+			await expect(
+				page
+					.frameLocator('iframe')
+					.getByRole('heading', {name: wikiPage.headline})
+			).toBeVisible();
+		});
+	}
+);
+
+pageMenuTest(
+	'The Page Menu widget shows wiki page entries as text',
+	{tag: '@LPD-118221'},
+	async ({apiHelpers, page, site}) => {
+		const headingName = getRandomString();
+		const linkName = getRandomString();
+		const linkURL = `https://example.com/${getRandomString()}`;
+
+		const wikiNode = await apiHelpers.headlessDelivery.postWikiNode(
+			site.id
+		);
+
+		const wikiPage = await apiHelpers.headlessDelivery.postWikiPage(
+			wikiNode.id,
+			{
+				content: `== <b>${headingName}</b> ==[[${linkURL}|<b>${linkName}</b>]]`,
+				encodingFormat: 'creole',
+			}
+		);
+
+		const layout = await apiHelpers.headlessDelivery.createSitePage({
+			pageDefinition: getPageDefinition([
+				getWidgetDefinition({
+					id: getRandomString(),
+					widgetConfig: {
+						selNodeId: String(wikiNode.id),
+						selTitle: wikiPage.headline,
+					},
+					widgetName:
+						'com_liferay_wiki_navigation_web_portlet_WikiNavigationPageMenuPortlet',
+				}),
+			]),
+			siteId: site.id,
+			title: getRandomString(),
+		});
+
+		await page.goto(`/web${site.friendlyUrlPath}${layout.friendlyUrlPath}`);
+
+		const pageMenu = page.locator('.wiki-navigation-portlet-page-menu');
+
+		await expect(pageMenu.locator('.panel-title')).toBeVisible();
+
+		await expect
+			.soft(pageMenu.locator('.panel-title'))
+			.toHaveText(`<b>${headingName}</b>`);
+
+		const link = pageMenu.getByRole('link', {name: linkName});
+
+		await expect.soft(link).toHaveText(`<b>${linkName}</b>`);
+		await expect.soft(link).toHaveAttribute('href', linkURL);
+
+		await expect.soft(pageMenu.locator('b')).toHaveCount(0);
+	}
+);

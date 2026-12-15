@@ -161,7 +161,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 			return JSONFactoryUtil.createJSONSerializer();
 		}
 
-		private Object _result;
+		private final Object _result;
 
 	}
 
@@ -173,6 +173,8 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 		if (object instanceof Map) {
 			return (Map<String, Object>)object;
 		}
+
+		JSONFactoryUtil.looseSerialize(object);
 
 		Map<String, Object> map = new LinkedHashMap<>();
 
@@ -827,7 +829,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 		private String _method;
 		private String _name;
 		private Map<String, Object> _parameterMap;
-		private Statement _parentStatement;
+		private final Statement _parentStatement;
 		private Object _pushTarget;
 		private List<Statement> _variableStatements;
 		private String[] _whitelist;

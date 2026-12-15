@@ -25,7 +25,6 @@ import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.upload.UploadPortletRequest;
-import com.liferay.portal.kernel.util.File;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -68,6 +67,9 @@ import org.osgi.service.component.annotations.Reference;
 )
 public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 
+	public static final String TEMP_FOLDER_NAME =
+		ImportCSVMVCActionCommand.class.getName();
+
 	@Activate
 	@Modified
 	protected void activate(Map<String, Object> properties) {
@@ -84,17 +86,21 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 		try {
 			FileEntry fileEntry = _addFileEntry(actionRequest);
 
-			CSVParser csvParser = _getCSVParser(fileEntry.getFileEntryId());
+			try (CSVParser csvParser = _getCSVParser(
+					fileEntry.getFileEntryId())) {
 
-			List<String> headerNames = csvParser.getHeaderNames();
+				List<String> headerNames = csvParser.getHeaderNames();
 
-			if (!headerNames.containsAll(ListUtil.fromArray(_HEADER_NAMES))) {
-				throw new CommerceOrderImporterTypeException();
-			}
+				if (!headerNames.containsAll(
+						ListUtil.fromArray(_HEADER_NAMES))) {
 
-			for (CSVRecord csvRecord : csvParser.getRecords()) {
-				if (csvRecord.size() < 2) {
 					throw new CommerceOrderImporterTypeException();
+				}
+
+				for (CSVRecord csvRecord : csvParser.getRecords()) {
+					if (csvRecord.size() < 2) {
+						throw new CommerceOrderImporterTypeException();
+					}
 				}
 			}
 
@@ -160,7 +166,7 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 					fileName, groupId, themeDisplay.getUserId()));
 
 			return TempFileEntryUtil.addTempFileEntry(
-				groupId, themeDisplay.getUserId(), _TEMP_FOLDER_NAME,
+				groupId, themeDisplay.getUserId(), TEMP_FOLDER_NAME,
 				uniqueFileName, inputStream,
 				uploadPortletRequest.getContentType(_PARAMETER_NAME));
 		}
@@ -169,7 +175,7 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 	private boolean _exists(String fileName, long groupId, long userId) {
 		try {
 			FileEntry fileEntry = TempFileEntryUtil.getTempFileEntry(
-				groupId, userId, _TEMP_FOLDER_NAME, fileName);
+				groupId, userId, TEMP_FOLDER_NAME, fileName);
 
 			if (fileEntry != null) {
 				return true;
@@ -194,8 +200,8 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 			FileEntry fileEntry = _dlAppLocalService.getFileEntry(fileEntryId);
 
 			return CSVParser.parse(
-				_file.createTempFile(fileEntry.getContentStream()),
-				Charset.defaultCharset(), csvFormat);
+				fileEntry.getContentStream(), Charset.defaultCharset(),
+				csvFormat);
 		}
 		catch (IOException ioException) {
 			if (_log.isDebugEnabled()) {
@@ -238,9 +244,6 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 
 	private static final String _PARAMETER_NAME = "csvFileName";
 
-	private static final String _TEMP_FOLDER_NAME =
-		ImportCSVMVCActionCommand.class.getName();
-
 	private static final Log _log = LogFactoryUtil.getLog(
 		ImportCSVMVCActionCommand.class);
 
@@ -249,9 +252,6 @@ public class ImportCSVMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private DLAppLocalService _dlAppLocalService;
-
-	@Reference
-	private File _file;
 
 	@Reference
 	private Portal _portal;

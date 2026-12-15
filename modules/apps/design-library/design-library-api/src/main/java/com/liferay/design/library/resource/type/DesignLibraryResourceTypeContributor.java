@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.osgi.annotation.versioning.ProviderType;
 
@@ -35,11 +36,19 @@ public interface DesignLibraryResourceTypeContributor {
 		return Collections.emptyList();
 	}
 
-	public default String getCreationItemsGroupLabel(Locale locale) {
+	public default String getCreationItemsCategoryKey() {
+		return getKey();
+	}
+
+	public default String getCreationItemsSubmenuLabel(Locale locale) {
 		return getLabel(locale);
 	}
 
 	public String getDefaultActionId();
+
+	public default Map<Integer, String> getDeleteErrorMessages(Locale locale) {
+		return Collections.emptyMap();
+	}
 
 	public String getEntryClassName();
 

@@ -19,9 +19,7 @@ import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portlet.social.model.impl.SocialActivityImpl;
 import com.liferay.portlet.social.service.base.SocialActivityCounterLocalServiceBaseImpl;
-import com.liferay.social.kernel.model.SocialAchievement;
 import com.liferay.social.kernel.model.SocialActivity;
 import com.liferay.social.kernel.model.SocialActivityConstants;
 import com.liferay.social.kernel.model.SocialActivityCounter;
@@ -294,12 +292,6 @@ public class SocialActivityCounterLocalServiceImpl
 				userActivitiesCounter,
 				_userActivitiesActivityCounterDefinition);
 		}
-
-		for (SocialAchievement achievement :
-				activityDefinition.getAchievements()) {
-
-			achievement.processActivity(activity);
-		}
 	}
 
 	/**
@@ -513,48 +505,6 @@ public class SocialActivityCounterLocalServiceImpl
 	}
 
 	/**
-	 * Returns the activity counter with the given name, owner, and end period
-	 * that belong to the given entity.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  classNameId the primary key of the entity's class
-	 * @param  classPK the primary key of the entity
-	 * @param  name the counter name
-	 * @param  ownerType the owner type
-	 * @param  endPeriod the end period, <code>-1</code> for the latest one
-	 * @return the matching activity counter
-	 */
-	@Override
-	public SocialActivityCounter fetchActivityCounterByEndPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int endPeriod) {
-
-		return socialActivityCounterPersistence.fetchByG_C_C_N_O_E(
-			groupId, classNameId, classPK, name, ownerType, endPeriod);
-	}
-
-	/**
-	 * Returns the activity counter with the given name, owner, and start period
-	 * that belong to the given entity.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  classNameId the primary key of the entity's class
-	 * @param  classPK the primary key of the entity
-	 * @param  name the counter name
-	 * @param  ownerType the owner type
-	 * @param  startPeriod the start period
-	 * @return the matching activity counter
-	 */
-	@Override
-	public SocialActivityCounter fetchActivityCounterByStartPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int startPeriod) {
-
-		return socialActivityCounterPersistence.fetchByG_C_C_N_O_S(
-			groupId, classNameId, classPK, name, ownerType, startPeriod);
-	}
-
-	/**
 	 * Returns the latest activity counter with the given name and owner that
 	 * belong to the given entity.
 	 *
@@ -573,31 +523,6 @@ public class SocialActivityCounterLocalServiceImpl
 		return socialActivityCounterPersistence.fetchByG_C_C_N_O_E(
 			groupId, classNameId, classPK, name, ownerType,
 			SocialActivityCounterConstants.END_PERIOD_UNDEFINED);
-	}
-
-	/**
-	 * Increments the <code>user.achievements</code> counter for a user.
-	 *
-	 * <p>
-	 * This method should be used by an external achievement class when the
-	 * users unlocks an achievement.
-	 * </p>
-	 *
-	 * @param userId the primary key of the user
-	 * @param groupId the primary key of the group
-	 */
-	@Override
-	public void incrementUserAchievementCounter(long userId, long groupId)
-		throws PortalException {
-
-		User user = _userPersistence.findByPrimaryKey(userId);
-
-		SocialActivityCounter activityCounter = addActivityCounter(
-			groupId, user, new SocialActivityImpl(),
-			_userAchievementsActivityCounterDefinition);
-
-		incrementActivityCounter(
-			activityCounter, _userAchievementsActivityCounterDefinition);
 	}
 
 	protected SocialActivityCounter addActivityCounter(
@@ -979,11 +904,6 @@ public class SocialActivityCounterLocalServiceImpl
 	private SocialActivitySettingLocalService
 		_socialActivitySettingLocalService;
 
-	private final SocialActivityCounterDefinition
-		_userAchievementsActivityCounterDefinition =
-			new SocialActivityCounterDefinition(
-				SocialActivityCounterConstants.NAME_USER_ACHIEVEMENTS,
-				SocialActivityCounterConstants.TYPE_ACTOR);
 	private final SocialActivityCounterDefinition
 		_userActivitiesActivityCounterDefinition =
 			new SocialActivityCounterDefinition(

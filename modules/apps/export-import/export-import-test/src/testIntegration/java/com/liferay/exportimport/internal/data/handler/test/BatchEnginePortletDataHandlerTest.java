@@ -39,6 +39,7 @@ import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataContextFactoryUtil;
 import com.liferay.exportimport.kernel.lar.PortletDataException;
 import com.liferay.exportimport.kernel.lar.PortletDataHandler;
+import com.liferay.exportimport.kernel.lar.PortletDataHandlerControl;
 import com.liferay.exportimport.kernel.lar.PortletDataHandlerKeys;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandler;
 import com.liferay.exportimport.kernel.lar.UserIdStrategy;
@@ -55,6 +56,11 @@ import com.liferay.exportimport.vulcan.batch.engine.ExportImportVulcanBatchEngin
 import com.liferay.friendly.url.model.FriendlyURLEntry;
 import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
 import com.liferay.journal.constants.JournalContentPortletKeys;
+import com.liferay.layout.page.template.admin.constants.LayoutPageTemplateAdminPortletKeys;
+import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
+import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
+import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
+import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.list.type.model.ListTypeDefinition;
 import com.liferay.list.type.model.ListTypeEntry;
@@ -100,6 +106,7 @@ import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.object.test.util.ObjectDefinitionTestUtil;
+import com.liferay.object.test.util.ObjectEntryTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.object.test.util.TreeTestUtil;
 import com.liferay.object.tree.Tree;
@@ -131,6 +138,7 @@ import com.liferay.portal.kernel.model.SystemEvent;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserGroup;
+import com.liferay.portal.kernel.model.WorkflowDefinitionLink;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.sanitizer.SanitizerUtil;
@@ -149,10 +157,12 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.SystemEventLocalService;
 import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
@@ -299,6 +309,21 @@ public class BatchEnginePortletDataHandlerTest {
 		}
 
 		_workflowDefinitions.clear();
+
+		for (ObjectDefinition objectDefinition : _objectDefinitions) {
+			ObjectDefinition existingObjectDefinition =
+				_objectDefinitionLocalService.fetchObjectDefinition(
+					objectDefinition.getObjectDefinitionId());
+
+			if (existingObjectDefinition == null) {
+				continue;
+			}
+
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				existingObjectDefinition);
+		}
+
+		_objectDefinitions.clear();
 	}
 
 	@Test
@@ -1048,16 +1073,16 @@ public class BatchEnginePortletDataHandlerTest {
 				exportImportConfiguration.getExportImportConfigurationId());
 
 		Assert.assertEquals(
-			exportImportReportEntries.toString(), 1,
-			exportImportReportEntries.size());
-
-		Assert.assertEquals(
 			"The data handler for the \"" +
 				objectDefinition2.getPluralLabel(LocaleUtil.getDefault()) +
 					"\" portlet is missing from the system.",
 			exportImportReportEntries.get(
 				0
 			).getErrorMessage());
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
 
 		_objectDefinitionLocalService.deleteObjectDefinition(
 			targetObjectDefinition);
@@ -1770,7 +1795,6 @@ public class BatchEnginePortletDataHandlerTest {
 		_assertListTypeDefinition(listTypeDefinition, 1, listTypeEntries[2]);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplates() throws Exception {
 		NotificationTemplate notificationTemplate = _addNotificationTemplate(
@@ -1814,7 +1838,6 @@ public class BatchEnginePortletDataHandlerTest {
 			notificationTemplate, importedNotificationTemplate);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithAlwaysCurrentUser()
 		throws Exception {
@@ -1845,7 +1868,6 @@ public class BatchEnginePortletDataHandlerTest {
 			importedNotificationTemplate.getUserId());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithDifferentExistingCreator()
 		throws Exception {
@@ -1881,7 +1903,6 @@ public class BatchEnginePortletDataHandlerTest {
 			user2.getUserId(), importedNotificationTemplate.getUserId());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithExistingOriginalCreator()
 		throws Exception {
@@ -1910,7 +1931,6 @@ public class BatchEnginePortletDataHandlerTest {
 			user.getUserId(), importedNotificationTemplate.getUserId());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithIndividualDeletions()
 		throws Exception {
@@ -1978,9 +1998,34 @@ public class BatchEnginePortletDataHandlerTest {
 		Assert.assertNotNull(
 			_fetchNotificationTemplate(
 				notificationTemplate2.getExternalReferenceCode()));
+
+		ExportImportConfiguration exportImportConfiguration =
+			new ExportImportExecutor(
+			).withDeletions(
+			).withGroupId(
+				_getCompanyGroupId()
+			).withIncludeNotificationTemplates(
+			).withLARFile(
+				larFile2
+			).executeImport();
+
+		for (ExportImportReportEntry exportImportReportEntry :
+				_exportImportReportEntryLocalService.
+					getExportImportReportEntries(
+						TestPropsValues.getCompanyId(),
+						exportImportConfiguration.
+							getExportImportConfigurationId())) {
+
+			Assert.assertNotEquals(
+				notificationTemplate1.getExternalReferenceCode(),
+				exportImportReportEntry.getClassExternalReferenceCode());
+		}
+
+		Assert.assertNotNull(
+			_fetchNotificationTemplate(
+				notificationTemplate2.getExternalReferenceCode()));
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithMissingAttachmentObjectField()
 		throws Exception {
@@ -2101,7 +2146,6 @@ public class BatchEnginePortletDataHandlerTest {
 			exportImportReportEntry.getErrorMessage());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithMissingObjectDefinition()
 		throws Exception {
@@ -2257,7 +2301,6 @@ public class BatchEnginePortletDataHandlerTest {
 			importedNotificationTemplate);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithMissingOriginalCreator()
 		throws Exception {
@@ -2289,7 +2332,6 @@ public class BatchEnginePortletDataHandlerTest {
 			importedNotificationTemplate.getUserId());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithMissingRoleAndUserGroup()
 		throws Exception {
@@ -2534,7 +2576,6 @@ public class BatchEnginePortletDataHandlerTest {
 		_userGroupLocalService.deleteUserGroup(userGroup);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithMissingUsers()
 		throws Exception {
@@ -2682,7 +2723,6 @@ public class BatchEnginePortletDataHandlerTest {
 			exportImportReportEntry2.getErrorMessage());
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithObjectDefinition()
 		throws Exception {
@@ -2714,10 +2754,6 @@ public class BatchEnginePortletDataHandlerTest {
 				notificationTemplateJSONObject.getString(
 					"externalReferenceCode")));
 
-		Assert.assertEquals(
-			notificationTemplateJSONObjects.toString(), 1,
-			notificationTemplateJSONObjects.size());
-
 		JSONObject notificationTemplateJSONObject =
 			notificationTemplateJSONObjects.get(0);
 
@@ -2732,6 +2768,10 @@ public class BatchEnginePortletDataHandlerTest {
 			objectDefinition.getExternalReferenceCode(),
 			notificationTemplateJSONObject.getString(
 				"objectDefinitionExternalReferenceCode"));
+
+		Assert.assertEquals(
+			notificationTemplateJSONObjects.toString(), 1,
+			notificationTemplateJSONObjects.size());
 
 		_notificationTemplateLocalService.deleteNotificationTemplate(
 			notificationTemplate);
@@ -2770,7 +2810,6 @@ public class BatchEnginePortletDataHandlerTest {
 			importedNotificationTemplate);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithPermissions()
 		throws Exception {
@@ -2876,7 +2915,6 @@ public class BatchEnginePortletDataHandlerTest {
 			RoleConstants.OWNER, RoleConstants.SITE_MEMBER);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithRecipients()
 		throws Exception {
@@ -3000,7 +3038,6 @@ public class BatchEnginePortletDataHandlerTest {
 		_userGroupLocalService.deleteUserGroup(userGroup);
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithSystemDeletions()
 		throws Exception {
@@ -3038,7 +3075,6 @@ public class BatchEnginePortletDataHandlerTest {
 		Assert.assertNotNull(_fetchNotificationTemplate(externalReferenceCode));
 	}
 
-	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49854"))
 	@Test
 	public void testExportImportNotificationTemplatesWithUserNotificationType()
 		throws Exception {
@@ -3115,6 +3151,567 @@ public class BatchEnginePortletDataHandlerTest {
 		).executeImport();
 
 		_assertObjectDefinition(objectDefinition, 1, objectFields[2]);
+	}
+
+	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49856"))
+	@Test
+	@TestInfo("LPD-114638")
+	public void testExportImportObjectDefinitionsWithWorkflowDefinitionLinks()
+		throws Exception {
+
+		// Published workflow definition
+
+		ObjectDefinition objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+		WorkflowDefinition workflowDefinition1 = _addWorkflowDefinition(true);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, workflowDefinition1.getName()
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		File larFile1 = _exportObjectDefinitions(
+			objectDefinition.getModifiedDate());
+
+		File larFile2 = _exportWorkflowDefinitions();
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_deleteWorkflowDefinition(workflowDefinition1);
+
+		new ExportImportExecutor(
+		).withGroupId(
+			_getCompanyGroupId()
+		).withIncludeWorkflowDefinitions(
+		).withLARFile(
+			larFile2
+		).executeImport();
+
+		_importObjectDefinitions(larFile1);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, workflowDefinition1.getName()
+			).build(),
+			objectDefinition);
+
+		ObjectEntry objectEntry = ObjectEntryTestUtil.addObjectEntry(
+			objectDefinition);
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_PENDING, objectEntry.getStatus());
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		// Workflow definition with a different external reference code
+
+		objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+		WorkflowDefinition workflowDefinition2 = _addWorkflowDefinition(true);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, workflowDefinition2.getName()
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		larFile1 = _exportObjectDefinitions(objectDefinition.getModifiedDate());
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_updateWorkflowDefinitionExternalReferenceCode(
+			RandomTestUtil.randomString(), workflowDefinition2);
+
+		_importObjectDefinitions(larFile1);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, workflowDefinition2.getName()
+			).build(),
+			objectDefinition);
+
+		Assert.assertNull(
+			_kaleoDefinitionLocalService.
+				fetchKaleoDefinitionByExternalReferenceCode(
+					workflowDefinition2.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId()));
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_deleteWorkflowDefinition(workflowDefinition2);
+
+		// Workflow definition with a different name
+
+		objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+		WorkflowDefinition workflowDefinition3 = _addWorkflowDefinition(true);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, workflowDefinition3.getName()
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		larFile1 = _exportObjectDefinitions(objectDefinition.getModifiedDate());
+
+		_updateWorkflowDefinitionExternalReferenceCode(
+			RandomTestUtil.randomString(), workflowDefinition3);
+
+		WorkflowDefinition workflowDefinition4 = _addWorkflowDefinition(true);
+
+		_updateWorkflowDefinitionExternalReferenceCode(
+			workflowDefinition3.getExternalReferenceCode(),
+			workflowDefinition4);
+
+		_importObjectDefinitions(larFile1);
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, workflowDefinition4.getName()
+			).build(),
+			objectDefinition);
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_deleteWorkflowDefinition(workflowDefinition3);
+		_deleteWorkflowDefinition(workflowDefinition4);
+
+		// Workflow definition without an external reference code
+
+		objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, "LPD-49856")) {
+
+			larFile1 = _exportObjectDefinitions(
+				objectDefinition.getModifiedDate());
+		}
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_importObjectDefinitions(larFile1);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_objectDefinitions.add(objectDefinition);
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build(),
+			objectDefinition);
+	}
+
+	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49856"))
+	@Test
+	@TestInfo("LPD-114638")
+	public void testExportImportObjectDefinitionsWithWorkflowDefinitionLinksWithInvalidGroupAndMissingGroup()
+		throws Exception {
+
+		// Invalid group
+
+		ObjectDefinition objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_DEPOT);
+
+		_objectDefinitionSettingLocalService.addObjectDefinitionSetting(
+			objectDefinition.getUserId(),
+			objectDefinition.getObjectDefinitionId(),
+			ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS,
+			StringPool.TRUE);
+
+		objectDefinition = _objectDefinitionLocalService.getObjectDefinition(
+			objectDefinition.getObjectDefinitionId());
+
+		DepotEntry depotEntry = _addDepotEntry();
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				depotEntry.getGroupId(),
+				WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		File larFile = _exportObjectDefinitions(
+			objectDefinition.getModifiedDate());
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		Group group1 = depotEntry.getGroup();
+
+		_depotEntryLocalService.deleteDepotEntry(depotEntry);
+
+		Group group2 = GroupTestUtil.addGroup();
+
+		group2.setExternalReferenceCode(group1.getExternalReferenceCode());
+
+		group2 = _groupLocalService.updateGroup(group2);
+
+		ExportImportConfiguration exportImportConfiguration =
+			_importObjectDefinitions(larFile);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_objectDefinitions.add(objectDefinition);
+
+		_assertWorkflowDefinitionLinks(
+			Collections.emptyMap(), objectDefinition);
+
+		List<ExportImportReportEntry> exportImportReportEntries =
+			_exportImportReportEntryLocalService.getExportImportReportEntries(
+				TestPropsValues.getCompanyId(),
+				exportImportConfiguration.getExportImportConfigurationId());
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
+
+		ExportImportReportEntry exportImportReportEntry =
+			_getExportImportReportEntry(
+				objectDefinition.getExternalReferenceCode(),
+				exportImportConfiguration);
+
+		_assertExportImportReportEntry(
+			_portal.getClassNameId(ObjectDefinition.class), 0,
+			objectDefinition.getExternalReferenceCode(), 0, "object-definition",
+			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
+			ExportImportReportEntryConstants.TYPE_WARNING,
+			exportImportReportEntry);
+
+		Assert.assertEquals(
+			LanguageUtil.format(
+				LocaleUtil.getDefault(),
+				StringBundler.concat(
+					"the-following-sites-or-asset-libraries-are-not-valid-for-",
+					"the-object-definition-scope-and-their-workflow-",
+					"definition-links-were-removed-from-the-object-definition-",
+					"x-x"),
+				new Object[] {
+					group2.getExternalReferenceCode(),
+					objectDefinition.getLabel(LocaleUtil.getDefault())
+				}),
+			exportImportReportEntry.getErrorMessage());
+
+		// Missing group
+
+		objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_SITE);
+
+		Group group3 = GroupTestUtil.addGroup();
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).put(
+				group3.getGroupId(),
+				WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		larFile = _exportObjectDefinitions(objectDefinition.getModifiedDate());
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_groupLocalService.deleteGroup(group3);
+
+		exportImportConfiguration = _importObjectDefinitions(larFile);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_objectDefinitions.add(objectDefinition);
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build(),
+			objectDefinition);
+
+		exportImportReportEntries =
+			_exportImportReportEntryLocalService.getExportImportReportEntries(
+				TestPropsValues.getCompanyId(),
+				exportImportConfiguration.getExportImportConfigurationId());
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
+
+		exportImportReportEntry = _getExportImportReportEntry(
+			objectDefinition.getExternalReferenceCode(),
+			exportImportConfiguration);
+
+		_assertExportImportReportEntry(
+			_portal.getClassNameId(ObjectDefinition.class), 0,
+			objectDefinition.getExternalReferenceCode(), 0, "object-definition",
+			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
+			ExportImportReportEntryConstants.TYPE_WARNING,
+			exportImportReportEntry);
+
+		Assert.assertEquals(
+			LanguageUtil.format(
+				LocaleUtil.getDefault(),
+				"the-following-sites-or-asset-libraries-do-not-exist-and-" +
+					"were-removed-from-the-workflow-definition-links-of-the-" +
+						"object-definition-x-x",
+				new Object[] {
+					group3.getExternalReferenceCode(),
+					objectDefinition.getLabel(LocaleUtil.getDefault())
+				}),
+			exportImportReportEntry.getErrorMessage());
+	}
+
+	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49856"))
+	@Test
+	@TestInfo("LPD-114638")
+	public void testExportImportObjectDefinitionsWithWorkflowDefinitionLinksWithMissingWorkflowDefinition()
+		throws Exception {
+
+		// Missing workflow definition
+
+		ObjectDefinition objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+		WorkflowDefinition workflowDefinition1 = _addWorkflowDefinition(true);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, workflowDefinition1.getName()
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		File larFile1 = _exportObjectDefinitions(
+			objectDefinition.getModifiedDate());
+
+		File larFile2 = _exportWorkflowDefinitions();
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_deleteWorkflowDefinition(workflowDefinition1);
+
+		ExportImportConfiguration exportImportConfiguration =
+			_importObjectDefinitions(larFile1);
+
+		KaleoDefinition kaleoDefinition =
+			_kaleoDefinitionLocalService.
+				getKaleoDefinitionByExternalReferenceCode(
+					workflowDefinition1.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		Assert.assertEquals(
+			workflowDefinition1.getName(), kaleoDefinition.getName());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_EMPTY, kaleoDefinition.getStatus());
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, workflowDefinition1.getName()
+			).build(),
+			objectDefinition);
+
+		List<ExportImportReportEntry> exportImportReportEntries =
+			_exportImportReportEntryLocalService.getExportImportReportEntries(
+				TestPropsValues.getCompanyId(),
+				exportImportConfiguration.getExportImportConfigurationId());
+
+		_assertExportImportReportEntry(
+			_portal.getClassNameId(KaleoDefinition.class), 0,
+			workflowDefinition1.getExternalReferenceCode(), 0,
+			KaleoDefinition.class.getName(),
+			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
+			ExportImportReportEntryConstants.TYPE_EMPTY,
+			exportImportReportEntries.get(0));
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
+
+		new ExportImportExecutor(
+		).withGroupId(
+			_getCompanyGroupId()
+		).withIncludeWorkflowDefinitions(
+		).withLARFile(
+			larFile2
+		).executeImport();
+
+		kaleoDefinition =
+			_kaleoDefinitionLocalService.
+				getKaleoDefinitionByExternalReferenceCode(
+					workflowDefinition1.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		Assert.assertEquals(
+			workflowDefinition1.getContent(), kaleoDefinition.getContent());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, kaleoDefinition.getStatus());
+
+		_assertWorkflowDefinitionLinks(
+			HashMapBuilder.put(
+				0L, workflowDefinition1.getName()
+			).build(),
+			objectDefinition);
+
+		ExportImportReportEntry exportImportReportEntry =
+			_getExportImportReportEntry(
+				workflowDefinition1.getExternalReferenceCode(),
+				exportImportConfiguration);
+
+		Assert.assertEquals(
+			ExportImportReportEntryConstants.STATUS_RESOLVED,
+			exportImportReportEntry.getStatus());
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		// Missing workflow definition without an external reference code
+
+		objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+		WorkflowDefinition workflowDefinition2 = _addWorkflowDefinition(true);
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, workflowDefinition2.getName()
+			).build());
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, "LPD-49856")) {
+
+			larFile1 = _exportObjectDefinitions(
+				objectDefinition.getModifiedDate());
+		}
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+
+		_deleteWorkflowDefinition(workflowDefinition2);
+
+		exportImportConfiguration = _importObjectDefinitions(larFile1);
+
+		objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId());
+
+		_objectDefinitions.add(objectDefinition);
+
+		_assertWorkflowDefinitionLinks(
+			Collections.emptyMap(), objectDefinition);
+
+		Assert.assertNull(
+			_kaleoDefinitionLocalService.fetchKaleoDefinition(
+				workflowDefinition2.getName(),
+				ServiceContextTestUtil.getServiceContext()));
+
+		exportImportReportEntries =
+			_exportImportReportEntryLocalService.getExportImportReportEntries(
+				TestPropsValues.getCompanyId(),
+				exportImportConfiguration.getExportImportConfigurationId());
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
+
+		exportImportReportEntry = _getExportImportReportEntry(
+			objectDefinition.getExternalReferenceCode(),
+			exportImportConfiguration);
+
+		_assertExportImportReportEntry(
+			_portal.getClassNameId(ObjectDefinition.class), 0,
+			objectDefinition.getExternalReferenceCode(), 0, "object-definition",
+			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
+			ExportImportReportEntryConstants.TYPE_WARNING,
+			exportImportReportEntry);
+
+		Assert.assertEquals(
+			LanguageUtil.format(
+				LocaleUtil.getDefault(),
+				"the-following-workflow-definitions-do-not-exist-and-were-" +
+					"removed-from-the-workflow-definition-links-of-the-" +
+						"object-definition-x-x",
+				new Object[] {
+					workflowDefinition2.getName(),
+					objectDefinition.getLabel(LocaleUtil.getDefault())
+				}),
+			exportImportReportEntry.getErrorMessage());
+	}
+
+	@FeatureFlags(featureFlags = @FeatureFlag(value = "LPD-49856"))
+	@Test
+	@TestInfo("LPD-114638")
+	public void testExportImportObjectDefinitionsWithoutWorkflowDefinitionLinks()
+		throws Exception {
+
+		ObjectDefinition objectDefinition = _addTextObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_COMPANY);
+
+		objectDefinition = _updateModifiedDate(objectDefinition);
+
+		File larFile = _exportObjectDefinitions(
+			objectDefinition.getModifiedDate());
+
+		_addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			HashMapBuilder.put(
+				0L, WorkflowDefinitionConstants.NAME_SINGLE_APPROVER
+			).build());
+
+		_importObjectDefinitions(larFile);
+
+		_assertWorkflowDefinitionLinks(
+			Collections.emptyMap(), objectDefinition);
 	}
 
 	@FeatureFlag("LPD-43996")
@@ -3429,6 +4026,36 @@ public class BatchEnginePortletDataHandlerTest {
 		_assertNull(
 			objectDefinition.getObjectDefinitionId(), objectEntries[0],
 			objectEntries[1]);
+
+		ExportImportConfiguration exportImportConfiguration =
+			new ExportImportExecutor(
+			).withDeletions(
+			).withGroupId(
+				group.getGroupId()
+			).withLARFile(
+				larFile2
+			).withObjectEntries(
+				objectDefinition
+			).executeImport();
+
+		for (ExportImportReportEntry exportImportReportEntry :
+				_exportImportReportEntryLocalService.
+					getExportImportReportEntries(
+						TestPropsValues.getCompanyId(),
+						exportImportConfiguration.
+							getExportImportConfigurationId())) {
+
+			Assert.assertNotEquals(
+				objectEntries[0].getExternalReferenceCode(),
+				exportImportReportEntry.getClassExternalReferenceCode());
+			Assert.assertNotEquals(
+				objectEntries[1].getExternalReferenceCode(),
+				exportImportReportEntry.getClassExternalReferenceCode());
+		}
+
+		_assertObjectEntries(
+			bytes, false, objectDefinition.getObjectDefinitionId(),
+			objectEntries[2]);
 
 		_testExportImportObjectEntriesWithIndividualDeletionsAndMissingPortlet(
 			GroupTestUtil.addGroup(), ObjectDefinitionConstants.SCOPE_SITE);
@@ -4047,10 +4674,6 @@ public class BatchEnginePortletDataHandlerTest {
 				TestPropsValues.getCompanyId(),
 				exportImportConfiguration.getExportImportConfigurationId());
 
-		Assert.assertEquals(
-			exportImportReportEntries.toString(), 1,
-			exportImportReportEntries.size());
-
 		_assertExportImportReportEntry(
 			_classNameLocalService.getClassNameId(KaleoDefinition.class), 0,
 			workflowDefinition.getExternalReferenceCode(), 0,
@@ -4058,6 +4681,10 @@ public class BatchEnginePortletDataHandlerTest {
 			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
 			ExportImportReportEntryConstants.TYPE_WARNING,
 			exportImportReportEntries.get(0));
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
 
 		_userLocalService.deleteUser(user1);
 		_userLocalService.deleteUser(user2);
@@ -4084,14 +4711,31 @@ public class BatchEnginePortletDataHandlerTest {
 		_userLocalService.deleteUser(user1);
 		_userLocalService.deleteUser(user2);
 
-		ExportImportConfiguration exportImportConfiguration =
-			new ExportImportExecutor(
+		ExportImportConfiguration exportImportConfiguration = null;
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.batch.engine.internal." +
+					"BatchEngineImportTaskExecutorImpl",
+				LoggerTestUtil.ERROR)) {
+
+			exportImportConfiguration = new ExportImportExecutor(
 			).withGroupId(
 				_getCompanyGroupId()
 			).withIncludeWorkflowDefinitions(
 			).withLARFile(
 				larFile
 			).executeImport();
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				"Specify at least one assignment for the review task node",
+				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
 
 		Assert.assertNull(
 			_fetchWorkflowDefinition(
@@ -4101,10 +4745,6 @@ public class BatchEnginePortletDataHandlerTest {
 			_exportImportReportEntryLocalService.getExportImportReportEntries(
 				TestPropsValues.getCompanyId(),
 				exportImportConfiguration.getExportImportConfigurationId());
-
-		Assert.assertEquals(
-			exportImportReportEntries.toString(), 2,
-			exportImportReportEntries.size());
 
 		_assertExportImportReportEntry(
 			_classNameLocalService.getClassNameId(KaleoDefinition.class), 0,
@@ -4121,6 +4761,10 @@ public class BatchEnginePortletDataHandlerTest {
 			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
 			ExportImportReportEntryConstants.TYPE_ERROR,
 			exportImportReportEntries.get(1));
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 2,
+			exportImportReportEntries.size());
 
 		_userLocalService.deleteUser(user3);
 		_userLocalService.deleteUser(user4);
@@ -4205,9 +4849,6 @@ public class BatchEnginePortletDataHandlerTest {
 					KaleoNode.class.getName(),
 					kaleoDefinitionVersion.getKaleoDefinitionVersionId());
 
-		Assert.assertEquals(
-			kaleoNotifications.toString(), 1, kaleoNotifications.size());
-
 		KaleoNotification kaleoNotification = kaleoNotifications.get(0);
 
 		Assert.assertEquals(
@@ -4217,6 +4858,9 @@ public class BatchEnginePortletDataHandlerTest {
 					getKaleoNotificationRecipients(
 						kaleoNotification.getKaleoNotificationId()),
 				KaleoNotificationRecipient::getRecipientClassPK));
+
+		Assert.assertEquals(
+			kaleoNotifications.toString(), 1, kaleoNotifications.size());
 
 		Role importedRole2 = _roleLocalService.getRoleByExternalReferenceCode(
 			role2.getExternalReferenceCode(), TestPropsValues.getCompanyId());
@@ -4235,10 +4879,6 @@ public class BatchEnginePortletDataHandlerTest {
 				TestPropsValues.getCompanyId(),
 				exportImportConfiguration.getExportImportConfigurationId());
 
-		Assert.assertEquals(
-			exportImportReportEntries.toString(), 2,
-			exportImportReportEntries.size());
-
 		_assertExportImportReportEntry(
 			_classNameLocalService.getClassNameId(Role.class), 0L,
 			role1.getExternalReferenceCode(), 0L, "role",
@@ -4251,6 +4891,10 @@ public class BatchEnginePortletDataHandlerTest {
 			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
 			ExportImportReportEntryConstants.TYPE_EMPTY,
 			exportImportReportEntries.get(1));
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 2,
+			exportImportReportEntries.size());
 
 		_roleLocalService.deleteRole(importedRole1);
 		_roleLocalService.deleteRole(importedRole2);
@@ -4312,10 +4956,6 @@ public class BatchEnginePortletDataHandlerTest {
 				TestPropsValues.getCompanyId(),
 				exportImportConfiguration.getExportImportConfigurationId());
 
-		Assert.assertEquals(
-			exportImportReportEntries.toString(), 1,
-			exportImportReportEntries.size());
-
 		_assertExportImportReportEntry(
 			_classNameLocalService.getClassNameId(KaleoDefinition.class), 0,
 			workflowDefinition.getExternalReferenceCode(), 0,
@@ -4323,6 +4963,10 @@ public class BatchEnginePortletDataHandlerTest {
 			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
 			ExportImportReportEntryConstants.TYPE_WARNING,
 			exportImportReportEntries.get(0));
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
 
 		_userLocalService.deleteUser(user1);
 		_userLocalService.deleteUser(user3);
@@ -4395,6 +5039,72 @@ public class BatchEnginePortletDataHandlerTest {
 	}
 
 	@Test
+	@TestInfo("LPD-118551")
+	public void testExportLayoutPageTemplateEntriesWithDeletions()
+		throws Exception {
+
+		Group group = GroupTestUtil.addGroup();
+
+		_layoutPageTemplateEntryLocalService.deleteLayoutPageTemplateEntry(
+			LayoutPageTemplateTestUtil.addLayoutPageTemplateEntry(
+				group.getGroupId(),
+				LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE,
+				WorkflowConstants.STATUS_APPROVED));
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			LayoutPageTemplateTestUtil.addLayoutPageTemplateEntry(
+				group.getGroupId(),
+				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
+				WorkflowConstants.STATUS_APPROVED);
+
+		_layoutPageTemplateEntryLocalService.deleteLayoutPageTemplateEntry(
+			layoutPageTemplateEntry);
+
+		Map<String, String[]> parameterMap = _getExportImportParameterMap(
+			true, false, false, false, false, false, false, false,
+			Collections.emptyList());
+
+		parameterMap.put(
+			PortletDataHandlerControl.getNamespacedName(
+				LayoutPageTemplateAdminPortletKeys.LAYOUT_PAGE_TEMPLATES,
+				LayoutPageTemplateEntry.class.getName() + "-" +
+					LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE),
+			new String[] {Boolean.FALSE.toString()});
+		parameterMap.put(
+			PortletDataHandlerKeys.PORTLET_DATA + "_" +
+				LayoutPageTemplateAdminPortletKeys.LAYOUT_PAGE_TEMPLATES,
+			new String[] {Boolean.TRUE.toString()});
+
+		File file = _exportImportLocalService.exportLayoutsAsFile(
+			_exportImportConfigurationLocalService.
+				addDraftExportImportConfiguration(
+					TestPropsValues.getUserId(),
+					ExportImportConfigurationConstants.TYPE_EXPORT_LAYOUT,
+					ExportImportConfigurationSettingsMapFactoryUtil.
+						buildExportLayoutSettingsMap(
+							TestPropsValues.getUser(), group.getGroupId(),
+							false, new long[0], parameterMap)));
+
+		JSONAssert.assertEquals(
+			JSONUtil.putAll(
+				layoutPageTemplateEntry.getExternalReferenceCode()
+			).toString(),
+			String.valueOf(
+				_getExternalReferenceCodesJSONArray(
+					StringBundler.concat(
+						LayoutPageTemplateEntry.class.getName(), "-",
+						LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
+						_FILE_NAME_SUFFIX_DELETIONS),
+					file, group.getGroupId())),
+			JSONCompareMode.STRICT);
+
+		Assert.assertEquals(
+			"1",
+			_getModelDeletionCount(
+				file, LayoutPageTemplateEntry.class.getName()));
+	}
+
+	@Test
 	@TestInfo("LPD-104572")
 	public void testExportObjectDefinitionsWithUnserializableObjectField()
 		throws Exception {
@@ -4412,9 +5122,13 @@ public class BatchEnginePortletDataHandlerTest {
 
 			_objectFieldLocalService.updateObjectField(objectField);
 
-			try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+			try (LogCapture logCapture1 = LoggerTestUtil.configureLog4JLogger(
 					"com.liferay.batch.engine.internal." +
 						"BatchEngineExportTaskExecutorImpl",
+					LoggerTestUtil.ERROR);
+				LogCapture logCapture2 = LoggerTestUtil.configureLog4JLogger(
+					"com.liferay.exportimport.internal.lifecycle." +
+						"LoggerExportImportLifecycleListener",
 					LoggerTestUtil.ERROR)) {
 
 				new ExportImportExecutor(
@@ -4483,6 +5197,50 @@ public class BatchEnginePortletDataHandlerTest {
 			group.getGroupId());
 
 		Assert.assertEquals(objectEntriesCount, jsonArray.length());
+	}
+
+	@Test
+	@TestInfo("LPD-118551")
+	public void testExportSiteObjectEntriesWithDeletionWithoutExternalReferenceCode()
+		throws Exception {
+
+		Group group = GroupTestUtil.addGroup();
+
+		ObjectDefinition objectDefinition = _addObjectDefinition(
+			ObjectDefinitionConstants.SCOPE_SITE);
+
+		ObjectEntry[] objectEntries = _addObjectEntries(
+			DLTestUtil.randomTextFileBytes(), 1, group.getGroupId(),
+			objectDefinition);
+
+		_deleteObjectEntries(objectEntries);
+
+		_systemEventLocalService.addSystemEvent(
+			0, group.getGroupId(), null, objectDefinition.getClassName(),
+			RandomTestUtil.randomLong(), RandomTestUtil.randomString(), null,
+			SystemEventConstants.TYPE_DELETE, StringPool.BLANK);
+
+		File file = new ExportImportExecutor(
+		).withDeletions(
+		).withGroupId(
+			group.getGroupId()
+		).withObjectEntries(
+			objectDefinition
+		).executeExport();
+
+		JSONAssert.assertEquals(
+			JSONUtil.putAll(
+				objectEntries[0].getExternalReferenceCode()
+			).toString(),
+			String.valueOf(
+				_getExternalReferenceCodesJSONArray(
+					objectDefinition.getExternalReferenceCode() +
+						_FILE_NAME_SUFFIX_DELETIONS,
+					file, group.getGroupId())),
+			JSONCompareMode.STRICT);
+
+		Assert.assertEquals(
+			"1", _getModelDeletionCount(file, objectDefinition.getClassName()));
 	}
 
 	@Test
@@ -4812,14 +5570,14 @@ public class BatchEnginePortletDataHandlerTest {
 				objectDefinition.getObjectDefinitionId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			importedObjectEntries.toString(), 1, importedObjectEntries.size());
-
 		ObjectEntry importedObjectEntry = importedObjectEntries.get(0);
 
 		Assert.assertEquals(
 			listTypeEntries[0].getKey(),
 			MapUtil.getString(importedObjectEntry.getValues(), picklistName));
+
+		Assert.assertEquals(
+			importedObjectEntries.toString(), 1, importedObjectEntries.size());
 	}
 
 	@Test
@@ -5431,6 +6189,30 @@ public class BatchEnginePortletDataHandlerTest {
 		return notificationTemplate;
 	}
 
+	private void _addOrUpdateWorkflowDefinitionLinks(
+			ObjectDefinition objectDefinition,
+			Map<Long, String> workflowDefinitionNames)
+		throws Exception {
+
+		_objectDefinitionLocalService.addOrUpdateWorkflowDefinitionLinks(
+			objectDefinition,
+			TransformUtil.transform(
+				workflowDefinitionNames.entrySet(),
+				entry -> {
+					WorkflowDefinitionLink workflowDefinitionLink =
+						_workflowDefinitionLinkLocalService.
+							createWorkflowDefinitionLink(0);
+
+					workflowDefinitionLink.setGroupId(entry.getKey());
+					workflowDefinitionLink.setUserId(
+						TestPropsValues.getUserId());
+					workflowDefinitionLink.setWorkflowDefinitionName(
+						entry.getValue());
+
+					return workflowDefinitionLink;
+				}));
+	}
+
 	private PLOEntry _addPLOEntry(long userId, String languageId)
 		throws Exception {
 
@@ -5968,6 +6750,26 @@ public class BatchEnginePortletDataHandlerTest {
 		Assert.assertEquals(version, importedWorkflowDefinition.getVersion());
 	}
 
+	private void _assertWorkflowDefinitionLinks(
+		Map<Long, String> expectedWorkflowDefinitionNames,
+		ObjectDefinition objectDefinition) {
+
+		Map<Long, String> workflowDefinitionNames = new HashMap<>();
+
+		for (WorkflowDefinitionLink workflowDefinitionLink :
+				_workflowDefinitionLinkLocalService.getWorkflowDefinitionLinks(
+					objectDefinition.getCompanyId(),
+					objectDefinition.getClassName())) {
+
+			workflowDefinitionNames.put(
+				workflowDefinitionLink.getGroupId(),
+				workflowDefinitionLink.getWorkflowDefinitionName());
+		}
+
+		Assert.assertEquals(
+			expectedWorkflowDefinitionNames, workflowDefinitionNames);
+	}
+
 	private void _deleteObjectEntries(ObjectEntry... objectEntries)
 		throws Exception {
 
@@ -6024,6 +6826,17 @@ public class BatchEnginePortletDataHandlerTest {
 		).withGroupId(
 			_getCompanyGroupId()
 		).withIncludeNotificationTemplates(
+		).executeExport();
+	}
+
+	private File _exportObjectDefinitions(Date modifiedDate) throws Exception {
+		return new ExportImportExecutor(
+		).withDateRange(
+			new Date(modifiedDate.getTime() - Time.DAY),
+			new Date(modifiedDate.getTime() + Time.DAY)
+		).withGroupId(
+			_getCompanyGroupId()
+		).withIncludeObjectDefinitions(
 		).executeExport();
 	}
 
@@ -6373,6 +7186,33 @@ public class BatchEnginePortletDataHandlerTest {
 		return portletDataContext.getManifestSummary();
 	}
 
+	private String _getModelDeletionCount(File file, String manifestSummaryKey)
+		throws Exception {
+
+		try (ZipFile zipFile = new ZipFile(file)) {
+			Document document = _saxReader.read(
+				zipFile.getInputStream(zipFile.getEntry("manifest.xml")));
+
+			Element rootElement = document.getRootElement();
+
+			Element manifestSummaryElement = rootElement.element(
+				"manifest-summary");
+
+			for (Element element :
+					manifestSummaryElement.elements("staged-model")) {
+
+				if (Objects.equals(
+						manifestSummaryKey,
+						element.attributeValue("manifest-summary-key"))) {
+
+					return element.attributeValue("deletion-count");
+				}
+			}
+		}
+
+		return null;
+	}
+
 	private Map<String, Object> _getNotificationRecipientSettingsMap(
 			NotificationTemplate notificationTemplate)
 		throws Exception {
@@ -6480,6 +7320,18 @@ public class BatchEnginePortletDataHandlerTest {
 			larFile
 		).withUserIdStrategy(
 			userIdStrategy
+		).executeImport();
+	}
+
+	private ExportImportConfiguration _importObjectDefinitions(File larFile)
+		throws Exception {
+
+		return new ExportImportExecutor(
+		).withGroupId(
+			_getCompanyGroupId()
+		).withIncludeObjectDefinitions(
+		).withLARFile(
+			larFile
 		).executeImport();
 	}
 
@@ -6756,10 +7608,6 @@ public class BatchEnginePortletDataHandlerTest {
 				TestPropsValues.getCompanyId(),
 				exportImportConfiguration.getExportImportConfigurationId());
 
-		Assert.assertEquals(
-			exportImportReportEntries.toString(), 1,
-			exportImportReportEntries.size());
-
 		ExportImportReportEntry exportImportReportEntry =
 			exportImportReportEntries.get(0);
 
@@ -6771,6 +7619,10 @@ public class BatchEnginePortletDataHandlerTest {
 			ExportImportReportEntryConstants.STATUS_UNRESOLVED,
 			ExportImportReportEntryConstants.TYPE_ERROR,
 			exportImportReportEntry);
+
+		Assert.assertEquals(
+			exportImportReportEntries.toString(), 1,
+			exportImportReportEntries.size());
 	}
 
 	private void
@@ -7138,13 +7990,13 @@ public class BatchEnginePortletDataHandlerTest {
 				objectDefinition.getObjectDefinitionId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			objectEntriesList.toString(), 1, objectEntriesList.size());
-
 		ObjectEntry importedObjectEntry = objectEntriesList.get(0);
 
 		String importedRichTextValue = MapUtil.getString(
 			importedObjectEntry.getValues(), _OBJECT_FIELD_NAME_RICH_TEXT);
+
+		Assert.assertEquals(
+			objectEntriesList.toString(), 1, objectEntriesList.size());
 
 		String expectedImgTag = null;
 
@@ -7326,6 +8178,29 @@ public class BatchEnginePortletDataHandlerTest {
 		return _layoutLocalService.updateLayout(layout);
 	}
 
+	private ObjectDefinition _updateModifiedDate(
+		ObjectDefinition objectDefinition) {
+
+		objectDefinition.setModifiedDate(
+			new Date(System.currentTimeMillis() - (2 * Time.DAY)));
+
+		return _objectDefinitionLocalService.updateObjectDefinition(
+			objectDefinition);
+	}
+
+	private void _updateWorkflowDefinitionExternalReferenceCode(
+			String externalReferenceCode, WorkflowDefinition workflowDefinition)
+		throws Exception {
+
+		KaleoDefinition kaleoDefinition =
+			_kaleoDefinitionLocalService.getKaleoDefinition(
+				workflowDefinition.getWorkflowDefinitionId());
+
+		kaleoDefinition.setExternalReferenceCode(externalReferenceCode);
+
+		_kaleoDefinitionLocalService.updateKaleoDefinition(kaleoDefinition);
+	}
+
 	private static final String _FILE_NAME_PREFIX_NOTIFICATION_TEMPLATES =
 		"com.liferay.notification.rest.internal.resource.v1_0." +
 			"NotificationTemplateResourceImpl";
@@ -7411,6 +8286,9 @@ public class BatchEnginePortletDataHandlerTest {
 	private FriendlyURLEntryLocalService _friendlyURLEntryLocalService;
 
 	@Inject
+	private GroupLocalService _groupLocalService;
+
+	@Inject
 	private KaleoDefinitionLocalService _kaleoDefinitionLocalService;
 
 	@Inject
@@ -7432,6 +8310,10 @@ public class BatchEnginePortletDataHandlerTest {
 
 	@Inject
 	private LayoutLocalService _layoutLocalService;
+
+	@Inject
+	private LayoutPageTemplateEntryLocalService
+		_layoutPageTemplateEntryLocalService;
 
 	@Inject
 	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;
@@ -7457,8 +8339,7 @@ public class BatchEnginePortletDataHandlerTest {
 	private ObjectDefinitionSettingLocalService
 		_objectDefinitionSettingLocalService;
 
-	@DeleteAfterTestRun
-	private List<ObjectDefinition> _objectDefinitions = new ArrayList<>();
+	private final List<ObjectDefinition> _objectDefinitions = new ArrayList<>();
 
 	@Inject
 	private ObjectEntryLocalService _objectEntryLocalService;
@@ -7504,6 +8385,10 @@ public class BatchEnginePortletDataHandlerTest {
 
 	@DeleteAfterTestRun
 	private List<User> _users = new ArrayList<>();
+
+	@Inject
+	private WorkflowDefinitionLinkLocalService
+		_workflowDefinitionLinkLocalService;
 
 	@Inject
 	private WorkflowDefinitionManager _workflowDefinitionManager;
@@ -8013,8 +8898,9 @@ public class BatchEnginePortletDataHandlerTest {
 		private boolean _includeWorkflowDefinitions;
 		private File _larFile;
 		private int _lastHours;
-		private List<Long> _layoutIds = new ArrayList<>();
-		private List<ObjectDefinition> _objectDefinitions = new ArrayList<>();
+		private final List<Long> _layoutIds = new ArrayList<>();
+		private final List<ObjectDefinition> _objectDefinitions =
+			new ArrayList<>();
 		private boolean _permissions;
 		private boolean _privateLayouts;
 		private Date _startDate;

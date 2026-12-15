@@ -28,7 +28,6 @@ import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.constants.ObjectValidationRuleSettingConstants;
-import com.liferay.object.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.definition.setting.util.ObjectDefinitionSettingUtil;
 import com.liferay.object.definition.tree.util.ObjectDefinitionTreeUtil;
 import com.liferay.object.definition.util.ObjectDefinitionThreadLocal;
@@ -79,6 +78,7 @@ import com.liferay.object.field.business.type.ObjectFieldBusinessTypeRegistry;
 import com.liferay.object.field.setting.builder.ObjectFieldSettingBuilder;
 import com.liferay.object.field.util.ObjectFieldUtil;
 import com.liferay.object.internal.dao.db.ObjectDBManagerUtil;
+import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.internal.deployer.InactiveObjectDefinitionDeployerUtil;
 import com.liferay.object.internal.deployer.ObjectDefinitionDeployerImpl;
 import com.liferay.object.model.ObjectAction;
@@ -87,6 +87,7 @@ import com.liferay.object.model.ObjectDefinitionSetting;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectEntryTable;
 import com.liferay.object.model.ObjectField;
+import com.liferay.object.model.ObjectFieldSetting;
 import com.liferay.object.model.ObjectFolder;
 import com.liferay.object.model.ObjectRelationship;
 import com.liferay.object.model.ObjectValidationRuleSetting;
@@ -145,6 +146,7 @@ import com.liferay.portal.kernel.dao.orm.RestrictionsFactoryUtil;
 import com.liferay.portal.kernel.dao.orm.Session;
 import com.liferay.portal.kernel.dependency.manager.DependencyManagerSyncUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.log.Log;
@@ -192,7 +194,6 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.MethodHandler;
 import com.liferay.portal.kernel.util.MethodKey;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -967,15 +968,6 @@ public class ObjectDefinitionLocalServiceImpl
 
 	@Override
 	public List<ObjectDefinition> getObjectDefinitions(
-		long companyId, boolean active, boolean system, int status, int start,
-		int end, OrderByComparator<ObjectDefinition> orderByComparator) {
-
-		return objectDefinitionPersistence.findByC_A_S_S(
-			companyId, active, system, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<ObjectDefinition> getObjectDefinitions(
 		long companyId, boolean active, int status) {
 
 		return objectDefinitionPersistence.findByC_A_S(
@@ -990,34 +982,10 @@ public class ObjectDefinitionLocalServiceImpl
 	}
 
 	@Override
-	public int getObjectDefinitionsCount(long companyId)
-		throws PortalException {
-
-		return objectDefinitionPersistence.countByCompanyId(companyId);
-	}
-
-	@Override
-	public int getObjectDefinitionsCount(
-			long companyId, boolean active, boolean system, int status)
-		throws PortalException {
-
-		return objectDefinitionPersistence.countByC_A_S_S(
-			companyId, active, system, status);
-	}
-
-	@Override
 	public List<ObjectDefinition> getObjectFolderObjectDefinitions(
 		long objectFolderId) {
 
 		return objectDefinitionPersistence.findByObjectFolderId(objectFolderId);
-	}
-
-	@Override
-	public int getObjectFolderObjectDefinitionsCount(long objectFolderId)
-		throws PortalException {
-
-		return objectDefinitionPersistence.countByObjectFolderId(
-			objectFolderId);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -1108,14 +1076,14 @@ public class ObjectDefinitionLocalServiceImpl
 			_dlFileEntryLocalService, _dlFileEntryTextProvider,
 			_groupLocalService, _kaleoDefinitionLocalService,
 			_listTypeLocalService, _objectActionLocalService,
-			objectDefinitionLocalService, _objectDefinitionSettingLocalService,
-			_objectEntryFolderLocalService, _objectEntryLocalService,
-			_objectEntryService, _objectFieldBusinessTypeRegistry,
-			_objectFieldLocalService, _objectFolderLocalService,
-			_objectLayoutLocalService, _objectLayoutTabLocalService,
-			_objectRelationshipLocalService, _objectScopeProviderRegistry,
-			_objectViewLocalService, _organizationLocalService, _portal,
-			_portletLocalService, _resourceActions, _userLocalService,
+			objectDefinitionLocalService, _objectEntryFolderLocalService,
+			_objectEntryLocalService, _objectEntryService,
+			_objectFieldBusinessTypeRegistry, _objectFieldLocalService,
+			_objectFolderLocalService, _objectLayoutLocalService,
+			_objectLayoutTabLocalService, _objectRelationshipLocalService,
+			_objectScopeProviderRegistry, _objectViewLocalService,
+			_organizationLocalService, _portal, _portletLocalService,
+			_resourceActions, _userLocalService,
 			_resourcePermissionLocalService, _searchLocalizationHelper,
 			_sharingModelResourcePermissionConfigurator,
 			_systemEventLocalService, _textEmbeddingDocumentContributor,
@@ -1702,6 +1670,29 @@ public class ObjectDefinitionLocalServiceImpl
 			return;
 		}
 
+		if (objectDefinition.isSystem()) {
+			ObjectDefinition existingObjectDefinition =
+				objectDefinitionPersistence.fetchByC_C(
+					objectDefinition.getCompanyId(), className);
+
+			if (existingObjectDefinition != null) {
+				if (_log.isInfoEnabled()) {
+					_log.info(
+						StringBundler.concat(
+							"Object definition ",
+							objectDefinition.getExternalReferenceCode(),
+							" uses class name ",
+							objectDefinition.getClassName(),
+							" because object definition ",
+							existingObjectDefinition.getExternalReferenceCode(),
+							" uses class name ", className, " in company ",
+							objectDefinition.getCompanyId()));
+				}
+
+				return;
+			}
+		}
+
 		ObjectDefinitionSetting objectDefinitionSetting =
 			_objectDefinitionSettingPersistence.fetchByODI_N(
 				objectDefinition.getObjectDefinitionId(),
@@ -1866,6 +1857,10 @@ public class ObjectDefinitionLocalServiceImpl
 			List<WorkflowDefinitionLink> workflowDefinitionLinks)
 		throws PortalException {
 
+		if (workflowDefinitionLinks == null) {
+			return;
+		}
+
 		Set<Long> oldWorkflowDefinitionLinkIds = new HashSet<>(
 			TransformUtil.transform(
 				_workflowDefinitionLinkLocalService.getWorkflowDefinitionLinks(
@@ -1938,10 +1933,28 @@ public class ObjectDefinitionLocalServiceImpl
 		}
 	}
 
-	private ObjectField _addSystemObjectField(ObjectField objectField)
+	private void _addSystemObjectField(
+			String dbColumnName, String dbTableName, String labelKey,
+			String name, ObjectDefinition objectDefinition,
+			ObjectFieldBuilder objectFieldBuilder, long userId)
 		throws PortalException {
 
-		return _objectFieldLocalService.addSystemObjectField(
+		ObjectField objectField = objectFieldBuilder.dbColumnName(
+			dbColumnName
+		).dbTableName(
+			dbTableName
+		).labelMap(
+			LocalizedMapUtil.getLocalizedMap(
+				_language.get(LocaleUtil.getDefault(), labelKey))
+		).name(
+			name
+		).objectDefinitionId(
+			objectDefinition.getObjectDefinitionId()
+		).userId(
+			userId
+		).build();
+
+		_objectFieldLocalService.addSystemObjectField(
 			objectField.getExternalReferenceCode(), objectField.getUserId(),
 			objectField.getListTypeDefinitionId(),
 			objectField.getObjectDefinitionId(), objectField.getBusinessType(),
@@ -1962,56 +1975,16 @@ public class ObjectDefinitionLocalServiceImpl
 		throws PortalException {
 
 		_addSystemObjectField(
-			new TextObjectFieldBuilder(
-			).dbColumnName(
-				ObjectEntryTable.INSTANCE.userName.getName()
-			).dbTableName(
-				dbTableName
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(LocaleUtil.getDefault(), "author"))
-			).name(
-				"creator"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
-
+			ObjectEntryTable.INSTANCE.userName.getName(), dbTableName, "author",
+			"creator", objectDefinition, new TextObjectFieldBuilder(), userId);
 		_addSystemObjectField(
-			new DateObjectFieldBuilder(
-			).dbColumnName(
-				ObjectEntryTable.INSTANCE.createDate.getName()
-			).dbTableName(
-				dbTableName
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(LocaleUtil.getDefault(), "create-date"))
-			).name(
-				"createDate"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
-
+			ObjectEntryTable.INSTANCE.createDate.getName(), dbTableName,
+			"create-date", "createDate", objectDefinition,
+			new DateObjectFieldBuilder(), userId);
 		_addSystemObjectField(
-			new TextObjectFieldBuilder(
-			).dbColumnName(
-				ObjectEntryTable.INSTANCE.externalReferenceCode.getName()
-			).dbTableName(
-				dbTableName
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(
-						LocaleUtil.getDefault(), "external-reference-code"))
-			).name(
-				"externalReferenceCode"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
+			ObjectEntryTable.INSTANCE.externalReferenceCode.getName(),
+			dbTableName, "external-reference-code", "externalReferenceCode",
+			objectDefinition, new TextObjectFieldBuilder(), userId);
 
 		String dbColumnName = ObjectEntryTable.INSTANCE.objectEntryId.getName();
 
@@ -2020,136 +1993,54 @@ public class ObjectDefinitionLocalServiceImpl
 		}
 		else {
 			_addSystemObjectField(
+				ObjectEntryTable.INSTANCE.displayDate.getName(), dbTableName,
+				"display-date", "displayDate", objectDefinition,
 				new DateTimeObjectFieldBuilder(
-				).dbColumnName(
-					ObjectEntryTable.INSTANCE.displayDate.getName()
-				).dbTableName(
-					dbTableName
-				).labelMap(
-					LocalizedMapUtil.getLocalizedMap(
-						_language.get(LocaleUtil.getDefault(), "display-date"))
-				).name(
-					"displayDate"
-				).objectDefinitionId(
-					objectDefinition.getObjectDefinitionId()
 				).objectFieldSettings(
-					Collections.singletonList(
-						new ObjectFieldSettingBuilder(
-						).name(
-							ObjectFieldSettingConstants.NAME_TIME_STORAGE
-						).value(
-							ObjectFieldSettingConstants.VALUE_CONVERT_TO_UTC
-						).build())
-				).userId(
-					userId
-				).build());
+					_getObjectFieldSettings()
+				),
+				userId);
 			_addSystemObjectField(
+				ObjectEntryTable.INSTANCE.expirationDate.getName(), dbTableName,
+				"expiration-date", "expirationDate", objectDefinition,
 				new DateTimeObjectFieldBuilder(
-				).dbColumnName(
-					ObjectEntryTable.INSTANCE.expirationDate.getName()
-				).dbTableName(
-					dbTableName
-				).labelMap(
-					LocalizedMapUtil.getLocalizedMap(
-						_language.get(
-							LocaleUtil.getDefault(), "expiration-date"))
-				).name(
-					"expirationDate"
-				).objectDefinitionId(
-					objectDefinition.getObjectDefinitionId()
 				).objectFieldSettings(
-					Collections.singletonList(
-						new ObjectFieldSettingBuilder(
-						).name(
-							ObjectFieldSettingConstants.NAME_TIME_STORAGE
-						).value(
-							ObjectFieldSettingConstants.VALUE_CONVERT_TO_UTC
-						).build())
-				).userId(
-					userId
-				).build());
+					_getObjectFieldSettings()
+				),
+				userId);
 			_addSystemObjectField(
+				ObjectEntryTable.INSTANCE.reviewDate.getName(), dbTableName,
+				"review-date", "reviewDate", objectDefinition,
 				new DateTimeObjectFieldBuilder(
-				).dbColumnName(
-					ObjectEntryTable.INSTANCE.reviewDate.getName()
-				).dbTableName(
-					dbTableName
-				).labelMap(
-					LocalizedMapUtil.getLocalizedMap(
-						_language.get(LocaleUtil.getDefault(), "review-date"))
-				).name(
-					"reviewDate"
-				).objectDefinitionId(
-					objectDefinition.getObjectDefinitionId()
 				).objectFieldSettings(
-					Collections.singletonList(
-						new ObjectFieldSettingBuilder(
-						).name(
-							ObjectFieldSettingConstants.NAME_TIME_STORAGE
-						).value(
-							ObjectFieldSettingConstants.VALUE_CONVERT_TO_UTC
-						).build())
-				).userId(
-					userId
-				).build());
+					_getObjectFieldSettings()
+				),
+				userId);
 		}
 
 		_addSystemObjectField(
+			dbColumnName, dbTableName, "id", "id", objectDefinition,
 			new LongIntegerObjectFieldBuilder(
-			).dbColumnName(
-				dbColumnName
-			).dbTableName(
-				dbTableName
 			).indexed(
 				true
 			).indexedAsKeyword(
 				true
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(LocaleUtil.getDefault(), "id"))
-			).name(
-				"id"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
+			),
+			userId);
 		_addSystemObjectField(
-			new DateObjectFieldBuilder(
-			).dbColumnName(
-				ObjectEntryTable.INSTANCE.modifiedDate.getName()
-			).dbTableName(
-				dbTableName
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(LocaleUtil.getDefault(), "modified-date"))
-			).name(
-				"modifiedDate"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
+			ObjectEntryTable.INSTANCE.modifiedDate.getName(), dbTableName,
+			"modified-date", "modifiedDate", objectDefinition,
+			new DateObjectFieldBuilder(), userId);
 		_addSystemObjectField(
+			ObjectEntryTable.INSTANCE.status.getName(), dbTableName, "status",
+			"status", objectDefinition,
 			new ObjectFieldBuilder(
 			).businessType(
 				ObjectFieldConstants.BUSINESS_TYPE_TEXT
-			).dbColumnName(
-				ObjectEntryTable.INSTANCE.status.getName()
-			).dbTableName(
-				dbTableName
 			).dbType(
 				ObjectFieldConstants.DB_TYPE_INTEGER
-			).labelMap(
-				LocalizedMapUtil.getLocalizedMap(
-					_language.get(LocaleUtil.getDefault(), "status"))
-			).name(
-				"status"
-			).objectDefinitionId(
-				objectDefinition.getObjectDefinitionId()
-			).userId(
-				userId
-			).build());
+			),
+			userId);
 	}
 
 	private void _createLocalizationTable(
@@ -2172,8 +2063,7 @@ public class ObjectDefinitionLocalServiceImpl
 		for (ObjectField objectField :
 				dynamicObjectDefinitionTable.getObjectFields()) {
 
-			if (!StringUtil.equals(
-					objectField.getBusinessType(),
+			if (!objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 				continue;
@@ -2357,6 +2247,16 @@ public class ObjectDefinitionLocalServiceImpl
 			});
 
 		return atomicInteger.get();
+	}
+
+	private List<ObjectFieldSetting> _getObjectFieldSettings() {
+		return Collections.singletonList(
+			new ObjectFieldSettingBuilder(
+			).name(
+				ObjectFieldSettingConstants.NAME_TIME_STORAGE
+			).value(
+				ObjectFieldSettingConstants.VALUE_CONVERT_TO_UTC
+			).build());
 	}
 
 	private long _getObjectFolderId(long companyId, long objectFolderId)
@@ -2794,8 +2694,6 @@ public class ObjectDefinitionLocalServiceImpl
 		String oldClassName = objectDefinition.getClassName();
 		boolean oldEnableObjectEntrySubscription =
 			objectDefinition.isEnableObjectEntrySubscription();
-		String oldFriendlyURLSeparator =
-			objectDefinition.getFriendlyURLSeparator();
 
 		boolean addSystemObjectFields = false;
 
@@ -2960,13 +2858,8 @@ public class ObjectDefinitionLocalServiceImpl
 				objectDefinitionLocalService.deployObjectDefinition(
 					objectDefinition);
 
-				if (!StringUtil.equals(
-						oldFriendlyURLSeparator,
-						objectDefinition.getFriendlyURLSeparator())) {
-
-					_registerTransactionCallbackForCluster(
-						_deployObjectDefinitionMethodKey, objectDefinition);
-				}
+				_registerTransactionCallbackForCluster(
+					_deployObjectDefinitionMethodKey, objectDefinition);
 			}
 
 			if (active != oldActive) {
@@ -3222,6 +3115,27 @@ public class ObjectDefinitionLocalServiceImpl
 				accountEntryRestrictedObjectFieldId);
 		}
 
+		if (FeatureFlagManagerUtil.isEnabled(
+				objectDefinition.getCompanyId(), "LPD-108620") &&
+			accountEntryRestricted &&
+			(accountEntryRestrictedObjectFieldId > 0)) {
+
+			ObjectField objectField = _objectFieldPersistence.fetchByPrimaryKey(
+				accountEntryRestrictedObjectFieldId);
+
+			if ((objectField != null) &&
+				Validator.isNotNull(objectField.getRelationshipType()) &&
+				!Objects.equals(
+					objectField.getRelationshipType(),
+					ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+
+				_handleException(
+					new ObjectDefinitionAccountEntryRestrictedObjectFieldIdException(),
+					"accountEntryRestrictedObjectFieldId",
+					accountEntryRestrictedObjectFieldId);
+			}
+		}
+
 		if (objectDefinition.isApproved() &&
 			objectDefinition.isAccountEntryRestricted() &&
 			!accountEntryRestricted) {
@@ -3281,17 +3195,19 @@ public class ObjectDefinitionLocalServiceImpl
 			return;
 		}
 
-		ObjectDefinition existingObjectDefinition =
-			objectDefinitionPersistence.fetchByC_C(companyId, className);
+		if (!system) {
+			ObjectDefinition existingObjectDefinition =
+				objectDefinitionPersistence.fetchByC_C(companyId, className);
 
-		if ((existingObjectDefinition != null) &&
-			(existingObjectDefinition.getObjectDefinitionId() !=
-				objectDefinitionId)) {
+			if ((existingObjectDefinition != null) &&
+				(existingObjectDefinition.getObjectDefinitionId() !=
+					objectDefinitionId)) {
 
-			_handleException(
-				new ObjectDefinitionClassNameException.MustNotBeDuplicate(
-					className),
-				"className", className);
+				_handleException(
+					new ObjectDefinitionClassNameException.MustNotBeDuplicate(
+						className),
+					"className", className);
+			}
 		}
 
 		if (!StringUtil.startsWith(
@@ -4033,6 +3949,10 @@ public class ObjectDefinitionLocalServiceImpl
 			String scope, List<WorkflowDefinitionLink> workflowDefinitionLinks)
 		throws PortalException {
 
+		if (workflowDefinitionLinks == null) {
+			return;
+		}
+
 		for (WorkflowDefinitionLink workflowDefinitionLink :
 				workflowDefinitionLinks) {
 
@@ -4060,7 +3980,7 @@ public class ObjectDefinitionLocalServiceImpl
 						ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS,
 						objectDefinitionSettings))) {
 
-				return;
+				continue;
 			}
 
 			String acceptedGroupIds = ObjectDefinitionSettingUtil.getValue(

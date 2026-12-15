@@ -7,7 +7,6 @@ package com.liferay.object.rest.internal.openapi.v1_0;
 
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
-import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
@@ -59,7 +58,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import org.osgi.framework.BundleContext;
 
@@ -223,8 +221,7 @@ public class ObjectEntryOpenAPIResourceImpl
 	}
 
 	private List<DTOProperty> _getDTOProperties(ObjectField objectField) {
-		if (Objects.equals(
-				objectField.getBusinessType(),
+		if (objectField.compareBusinessType(
 				ObjectFieldConstants.BUSINESS_TYPE_ASSIGNEE)) {
 
 			return _getDTOProperties(
@@ -237,8 +234,7 @@ public class ObjectEntryOpenAPIResourceImpl
 				).build(),
 				objectField, Assignee.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
 
 			return _getDTOProperties(
@@ -249,8 +245,7 @@ public class ObjectEntryOpenAPIResourceImpl
 				).build(),
 				objectField, FileEntry.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_DATE) &&
 				 _fieldNameMappings.containsKey(objectField.getName())) {
 
@@ -264,8 +259,7 @@ public class ObjectEntryOpenAPIResourceImpl
 					}
 				});
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_DATE_TIME)) {
 
 			return _getDTOProperties(
@@ -277,20 +271,16 @@ public class ObjectEntryOpenAPIResourceImpl
 						objectField)),
 				objectField, objectField.getDBType());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_ENCRYPTED) ||
-				 Objects.equals(
-					 objectField.getBusinessType(),
+				 objectField.compareBusinessType(
 					 ObjectFieldConstants.BUSINESS_TYPE_LONG_TEXT) ||
-				 Objects.equals(
-					 objectField.getBusinessType(),
+				 objectField.compareBusinessType(
 					 ObjectFieldConstants.BUSINESS_TYPE_RICH_TEXT)) {
 
 			return _getDTOProperties(objectField, String.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_LOCATION)) {
 
 			return _getDTOProperties(
@@ -301,11 +291,9 @@ public class ObjectEntryOpenAPIResourceImpl
 				).build(),
 				objectField, Location.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_MULTISELECT_PICKLIST) ||
-				 Objects.equals(
-					 objectField.getBusinessType(),
+				 objectField.compareBusinessType(
 					 ObjectFieldConstants.BUSINESS_TYPE_PICKLIST)) {
 
 			return _getDTOProperties(
@@ -316,18 +304,13 @@ public class ObjectEntryOpenAPIResourceImpl
 				).build(),
 				objectField, ListEntry.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_PRECISION_DECIMAL)) {
 
 			return _getDTOProperties(objectField, Double.class.getSimpleName());
 		}
-		else if (Objects.equals(
-					objectField.getBusinessType(),
-					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP) &&
-				 Objects.equals(
-					 objectField.getRelationshipType(),
-					 ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+		else if (objectField.compareBusinessType(
+					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 			ObjectRelationship objectRelationship =
 				_objectRelationshipLocalService.

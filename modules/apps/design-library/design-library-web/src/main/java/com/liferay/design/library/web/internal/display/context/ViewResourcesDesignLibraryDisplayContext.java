@@ -42,6 +42,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -136,6 +137,22 @@ public class ViewResourcesDesignLibraryDisplayContext
 						getFDSActionDropdownItems(
 							httpServletRequest, depotEntry, viewResourcesURL)) {
 
+				Map<String, Object> data =
+					(Map<String, Object>)fdsActionDropdownItem.get("data");
+
+				if ((data != null) && data.containsKey("module")) {
+					data.put(
+						"module", _resolveESImport((String)data.get("module")));
+				}
+
+				if ((data != null) &&
+					Objects.equals(data.get("id"), "delete")) {
+
+					throw new PortalException(
+						designLibraryResourceTypeContributor.getKey() +
+							" must not return a delete action");
+				}
+
 				fdsActionDropdownItem.setVisibilityFilters(
 					_getVisibilityFilters(
 						designLibraryResourceTypeContributor));
@@ -143,6 +160,12 @@ public class ViewResourcesDesignLibraryDisplayContext
 				fdsActionDropdownItems.add(fdsActionDropdownItem);
 			}
 		}
+
+		fdsActionDropdownItems.add(
+			new FDSActionDropdownItem(
+				null, "trash", "delete",
+				LanguageUtil.get(httpServletRequest, "delete"), "delete",
+				"delete", null));
 
 		return fdsActionDropdownItems;
 	}
@@ -164,6 +187,10 @@ public class ViewResourcesDesignLibraryDisplayContext
 				).put(
 					"defaultActionId",
 					designLibraryResourceTypeContributor.getDefaultActionId()
+				).put(
+					"deleteErrorMessages",
+					designLibraryResourceTypeContributor.getDeleteErrorMessages(
+						themeDisplay.getLocale())
 				).put(
 					"entryClassName",
 					designLibraryResourceTypeContributor.getEntryClassName()
@@ -193,9 +220,13 @@ public class ViewResourcesDesignLibraryDisplayContext
 						_toCreationItemMaps(
 							designLibraryResourceCreationItems));
 					resourceType.put(
-						"creationItemsGroupLabel",
+						"creationItemsCategoryKey",
 						designLibraryResourceTypeContributor.
-							getCreationItemsGroupLabel(
+							getCreationItemsCategoryKey());
+					resourceType.put(
+						"creationItemsSubmenuLabel",
+						designLibraryResourceTypeContributor.
+							getCreationItemsSubmenuLabel(
 								themeDisplay.getLocale()));
 				}
 			}
@@ -433,16 +464,18 @@ public class ViewResourcesDesignLibraryDisplayContext
 
 			maps.add(
 				HashMapBuilder.<String, Object>put(
-					"id", designLibraryResourceCreationItem.getId()
+					"href", designLibraryResourceCreationItem::getHref
 				).put(
-					"label", designLibraryResourceCreationItem.getLabel()
+					"id", designLibraryResourceCreationItem::getId
+				).put(
+					"label", designLibraryResourceCreationItem::getLabel
 				).put(
 					"module",
-					_resolveESImport(
+					() -> _resolveESImport(
 						designLibraryResourceCreationItem.getModule())
 				).put(
 					"moduleProps",
-					designLibraryResourceCreationItem.getModuleProps()
+					designLibraryResourceCreationItem::getModuleProps
 				).build());
 		}
 

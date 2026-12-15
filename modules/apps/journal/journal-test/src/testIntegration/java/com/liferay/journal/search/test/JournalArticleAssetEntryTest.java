@@ -33,7 +33,6 @@ import com.liferay.portal.kernel.settings.ModifiableSettings;
 import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -45,7 +44,6 @@ import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.test.util.IndexerFixture;
 import com.liferay.portal.search.test.util.SearchContextTestUtil;
 import com.liferay.portal.test.rule.Inject;
@@ -77,8 +75,7 @@ public class JournalArticleAssetEntryTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -120,8 +117,7 @@ public class JournalArticleAssetEntryTest {
 	public void setUp() throws Exception {
 		_group = GroupTestUtil.addGroup();
 
-		_indexerFixture = new IndexerFixture<>(
-			JournalArticle.class, _searchRequestBuilderFactory);
+		_indexerFixture = new IndexerFixture<>(JournalArticle.class);
 	}
 
 	@Test
@@ -389,9 +385,9 @@ public class JournalArticleAssetEntryTest {
 
 		String[] values = document.getValues(Field.ARTICLE_ID);
 
-		Assert.assertEquals(values.toString(), 1, values.length);
-
 		Assert.assertEquals(journalArticle.getArticleId(), values[0]);
+
+		Assert.assertEquals(values.toString(), 1, values.length);
 	}
 
 	private void _assertSearch(String keyword, JournalArticle journalArticle) {
@@ -507,8 +503,5 @@ public class JournalArticleAssetEntryTest {
 
 	@Inject
 	private Portal _portal;
-
-	@Inject
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 }

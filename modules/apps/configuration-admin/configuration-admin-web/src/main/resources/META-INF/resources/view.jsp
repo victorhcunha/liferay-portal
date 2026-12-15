@@ -53,7 +53,7 @@ ExtendedObjectClassDefinition.Scope scope = configurationScopeDisplayContext.get
 
 	<c:if test="<%= configurationCategorySectionDisplays.isEmpty() %>">
 		<liferay-frontend:empty-result-message
-			animationType="<%= EmptyResultMessageKeys.AnimationType.SEARCH %>"
+			animationType="<%= AnimationType.SEARCH %>"
 			title='<%= LanguageUtil.get(resourceBundle, "no-configurations-were-found") %>'
 		/>
 	</c:if>
@@ -64,6 +64,21 @@ ExtendedObjectClassDefinition.Scope scope = configurationScopeDisplayContext.get
 		Map<String, ConfigurationCategoryMenuDisplay> configurationCategoryMenuDisplays = configurationEntryRetriever.getConfigurationCategoryMenuDisplays(themeDisplay.getLanguageId(), scope, configurationScopeDisplayContext.getScopePK());
 
 		for (ConfigurationCategorySectionDisplay configurationCategorySectionDisplay : configurationCategorySectionDisplays) {
+			List<ConfigurationCategoryMenuDisplay> curConfigurationCategoryMenuDisplays = TransformUtil.transform(
+				configurationCategorySectionDisplay.getConfigurationCategoryDisplays(),
+				configurationCategoryDisplay -> {
+					ConfigurationCategoryMenuDisplay configurationCategoryMenuDisplay = configurationCategoryMenuDisplays.get(configurationCategoryDisplay.getCategoryKey());
+
+					if (configurationCategoryMenuDisplay.isEmpty()) {
+						return null;
+					}
+
+					return configurationCategoryMenuDisplay;
+				});
+
+			if (curConfigurationCategoryMenuDisplays.isEmpty()) {
+				continue;
+			}
 		%>
 
 			<li class="list-group-header">
@@ -75,12 +90,8 @@ ExtendedObjectClassDefinition.Scope scope = configurationScopeDisplayContext.get
 				<ul class="list-group">
 
 					<%
-					for (ConfigurationCategoryDisplay configurationCategoryDisplay : configurationCategorySectionDisplay.getConfigurationCategoryDisplays()) {
-						ConfigurationCategoryMenuDisplay configurationCategoryMenuDisplay = configurationCategoryMenuDisplays.get(configurationCategoryDisplay.getCategoryKey());
-
-						if (configurationCategoryMenuDisplay.isEmpty()) {
-							continue;
-						}
+					for (ConfigurationCategoryMenuDisplay configurationCategoryMenuDisplay : curConfigurationCategoryMenuDisplays) {
+						ConfigurationCategoryDisplay configurationCategoryDisplay = configurationCategoryMenuDisplay.getConfigurationCategoryDisplay();
 					%>
 
 						<li class="list-group-card-item">

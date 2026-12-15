@@ -52,6 +52,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.Serializable;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -361,9 +363,8 @@ public class ComboServlet extends HttpServlet {
 	}
 
 	protected RequestDispatcher getResourceRequestDispatcher(
-			HttpServletRequest httpServletRequest,
-			HttpServletResponse httpServletResponse, String modulePath)
-		throws Exception {
+		HttpServletRequest httpServletRequest,
+		HttpServletResponse httpServletResponse, String modulePath) {
 
 		String portletId = getModulePortletId(modulePath);
 
@@ -395,9 +396,7 @@ public class ComboServlet extends HttpServlet {
 		return servletContext.getRequestDispatcher(resourcePath);
 	}
 
-	protected boolean validateModuleExtension(String moduleName)
-		throws Exception {
-
+	protected boolean validateModuleExtension(String moduleName) {
 		moduleName = getResourcePath(moduleName);
 
 		int index = moduleName.indexOf(CharPool.QUESTION);
@@ -453,7 +452,7 @@ public class ComboServlet extends HttpServlet {
 					return null;
 				}
 
-				canonicalParts.remove(canonicalParts.size() - 1);
+				canonicalParts.removeLast();
 
 				continue;
 			}
@@ -632,7 +631,7 @@ public class ComboServlet extends HttpServlet {
 
 			fileContentBag = new FileContentBag(
 				!cacheControl.contains(HttpHeaders.CACHE_CONTROL_PRIVATE_VALUE),
-				stringFileContent.getBytes(StringPool.UTF8),
+				stringFileContent.getBytes(StandardCharsets.UTF_8),
 				GetterUtil.getLong(
 					bufferCacheServletResponse.getHeader(
 						HttpHeaders.LAST_MODIFIED),

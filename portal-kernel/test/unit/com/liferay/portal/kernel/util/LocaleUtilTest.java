@@ -104,12 +104,12 @@ public class LocaleUtilTest {
 
 			LocaleUtil.fromLanguageId("en");
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
 				"en is not a valid language id", logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 
 			logEntries.clear();
 
@@ -242,13 +242,13 @@ public class LocaleUtilTest {
 			"English (United States)",
 			LocaleUtil.getLocaleDisplayName(Locale.US, Locale.US));
 
-		Locale catalanLocale = new Locale("ca", "ES");
+		Locale catalanLocale = Locale.of("ca", "ES");
 
 		Assert.assertEquals(
 			"Catalan (Spain)",
 			LocaleUtil.getLocaleDisplayName(catalanLocale, Locale.US));
 
-		Locale catalanValenciaLocale = new Locale("ca", "ES", "VALENCIA");
+		Locale catalanValenciaLocale = Locale.of("ca", "ES", "VALENCIA");
 
 		Assert.assertEquals(
 			"Catalan (Spain, Valencian)",
@@ -275,13 +275,13 @@ public class LocaleUtilTest {
 			"English",
 			LocaleUtil.getLongDisplayName(Locale.US, duplicateLanguages));
 
-		Locale catalanLocale = new Locale("ca", "ES");
+		Locale catalanLocale = Locale.of("ca", "ES");
 
 		Assert.assertEquals(
 			"catal\u00e0 (Espanya)",
 			LocaleUtil.getLongDisplayName(catalanLocale, duplicateLanguages));
 
-		Locale catalanValenciaLocale = new Locale("ca", "ES", "VALENCIA");
+		Locale catalanValenciaLocale = Locale.of("ca", "ES", "VALENCIA");
 
 		Assert.assertEquals(
 			"catal\u00e0 (Espanya, valenci\u00e0)",

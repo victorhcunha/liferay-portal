@@ -745,9 +745,6 @@
 		</finder>
 	</entity>
 	<exceptions>
-		<exception>Content</exception>
-		<exception>ContentData</exception>
-		<exception>ContentName</exception>
 		<exception>DataProviderInstanceName</exception>
 		<exception>DataProviderInstanceURL</exception>
 		<exception>DuplicateDataProviderInstanceInputParameterName</exception>
@@ -755,7 +752,6 @@
 		<exception>FormInstanceExpired</exception>
 		<exception>FormInstanceName</exception>
 		<exception>FormInstanceNotPublished</exception>
-		<exception>FormInstanceRecordExporter</exception>
 		<exception>FormInstanceRecordGroupId</exception>
 		<exception>FormInstanceSettingsRedirectURL</exception>
 		<exception>FormInstanceSettingsStorageType</exception>

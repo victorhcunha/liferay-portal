@@ -18,6 +18,7 @@ import com.liferay.osb.faro.engine.client.model.Account;
 import com.liferay.osb.faro.engine.client.model.AccountDetails;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycle;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetric;
+import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetricDefinition;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageMetric;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageRule;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageTransition;
@@ -40,14 +41,17 @@ import com.liferay.osb.faro.engine.client.model.AssetSummaryTag;
 import com.liferay.osb.faro.engine.client.model.AssetSummaryType;
 import com.liferay.osb.faro.engine.client.model.AssetSummaryVocabulary;
 import com.liferay.osb.faro.engine.client.model.Author;
+import com.liferay.osb.faro.engine.client.model.BigQueryPrice;
 import com.liferay.osb.faro.engine.client.model.BlockedKeyword;
 import com.liferay.osb.faro.engine.client.model.Campaign;
 import com.liferay.osb.faro.engine.client.model.CampaignMetric;
+import com.liferay.osb.faro.engine.client.model.CampaignName;
 import com.liferay.osb.faro.engine.client.model.CatalogField;
 import com.liferay.osb.faro.engine.client.model.Channel;
 import com.liferay.osb.faro.engine.client.model.ChannelDataSource;
 import com.liferay.osb.faro.engine.client.model.Credentials;
 import com.liferay.osb.faro.engine.client.model.DataSource;
+import com.liferay.osb.faro.engine.client.model.DataSourceEntity;
 import com.liferay.osb.faro.engine.client.model.DataSourceFieldCatalogEntry;
 import com.liferay.osb.faro.engine.client.model.DataSourceProgress;
 import com.liferay.osb.faro.engine.client.model.DataSourceUsageMetric;
@@ -81,12 +85,14 @@ import com.liferay.osb.faro.engine.client.util.FilterUtil;
 import com.liferay.osb.faro.engine.client.util.OrderByField;
 import com.liferay.osb.faro.model.FaroProject;
 import com.liferay.osb.faro.model.FaroUser;
+import com.liferay.osb.faro.util.EmailUtil;
 import com.liferay.osb.faro.util.FaroPropsValues;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -145,6 +151,24 @@ public class ContactsEngineClientImpl
 		return post(
 			faroProject, Rels.ACCOUNT_LIFECYCLES, accountLifecycle,
 			AccountLifecycle.class, uriVariables);
+	}
+
+	@Override
+	public AccountLifecycleMetricDefinition addAccountLifecycleMetricDefinition(
+		FaroProject faroProject,
+		AccountLifecycleMetricDefinition accountLifecycleMetricDefinition,
+		String channelId, long userId) {
+
+		_setAuthor(accountLifecycleMetricDefinition, userId);
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject);
+
+		uriVariables.put("channelId", channelId);
+
+		return post(
+			faroProject, Rels.ACCOUNT_LIFECYCLE_METRICS,
+			accountLifecycleMetricDefinition,
+			AccountLifecycleMetricDefinition.class, uriVariables);
 	}
 
 	@Override
@@ -235,14 +259,18 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public DataSource addDataSource(
-		FaroProject faroProject, Credentials credentials, Author author,
-		String name, String url, Provider provider, Event event,
-		String status) {
+		FaroProject faroProject, String authScheme, Credentials credentials,
+		Author author, String name, String url, Provider provider,
+		List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String status) {
 
 		DataSource dataSource = new DataSource();
 
+		dataSource.setAuthScheme(authScheme);
 		dataSource.setAuthor(author);
 		dataSource.setCredentials(credentials);
+		dataSource.setEntities(entities);
+		dataSource.setInputs(inputs);
 		dataSource.setName(name);
 		dataSource.setProvider(provider);
 		dataSource.setStatus(status);
@@ -256,13 +284,14 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public DataSource addDataSource(
-		FaroProject faroProject, Credentials credentials, long userId,
-		String name, String url, Provider provider, Event event,
-		String status) {
+		FaroProject faroProject, String authScheme, Credentials credentials,
+		long userId, String name, String url, Provider provider,
+		List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String status) {
 
 		return addDataSource(
-			faroProject, credentials, getAuthor(userId), name, url, provider,
-			event, status);
+			faroProject, authScheme, credentials, getAuthor(userId), name, url,
+			provider, entities, event, inputs, status);
 	}
 
 	@Override
@@ -471,6 +500,28 @@ public class ContactsEngineClientImpl
 				"userName", faroUser.getUserName()
 			).build(),
 			Void.class, getUriVariables(faroProject));
+	}
+
+	@Override
+	public void deleteAccountLifecycle(FaroProject faroProject, String id)
+		throws FaroEngineClientException {
+
+		delete(faroProject, Rels.ACCOUNT_LIFECYCLE, id);
+	}
+
+	@Override
+	public void deleteAccountLifecycleMetricDefinition(
+			FaroProject faroProject, String id,
+			String replacementAccountLifecycleMetricId)
+		throws FaroEngineClientException {
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject, id);
+
+		uriVariables.put(
+			"replacementAccountLifecycleMetricId",
+			replacementAccountLifecycleMetricId);
+
+		delete(faroProject, Rels.ACCOUNT_LIFECYCLE_METRIC, uriVariables);
 	}
 
 	@Override
@@ -805,6 +856,30 @@ public class ContactsEngineClientImpl
 	}
 
 	@Override
+	public List<AccountLifecycleMetricDefinition>
+			getAccountLifecycleMetricDefinitions(
+				FaroProject faroProject, Long channelId, String source)
+		throws FaroEngineClientException {
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject);
+
+		if (Validator.isNotNull(channelId)) {
+			uriVariables.put("channelId", channelId);
+		}
+
+		if (Validator.isNotNull(source)) {
+			uriVariables.put("source", StringUtil.toUpperCase(source));
+		}
+
+		return get(
+			faroProject, Rels.ACCOUNT_LIFECYCLE_METRICS,
+			new ParameterizedTypeReference
+				<List<AccountLifecycleMetricDefinition>>() {
+			},
+			uriVariables);
+	}
+
+	@Override
 	public List<AccountLifecycleMetric> getAccountLifecycleMetrics(
 			FaroProject faroProject, String country, String id, String industry)
 		throws FaroEngineClientException {
@@ -972,9 +1047,13 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public List<AccountMetric> getAccountMetrics(
-		FaroProject faroProject, Long channelId) {
+		FaroProject faroProject, String campaignId, Long channelId) {
 
 		Map<String, Object> uriVariables = getUriVariables(faroProject);
+
+		if (Validator.isNotNull(campaignId)) {
+			uriVariables.put("campaignId", campaignId);
+		}
 
 		if (Validator.isNotNull(channelId)) {
 			uriVariables.put("channelId", channelId);
@@ -990,8 +1069,9 @@ public class ContactsEngineClientImpl
 	@Override
 	public Results<AccountName> getAccountNames(
 		FaroProject faroProject, String assetId, String assetTitle,
-		String assetType, Long channelId, String keywords, String rangeEnd,
-		Integer rangeKey, String rangeStart, int page, int pageSize) {
+		String assetType, Boolean campaignTouched, Long channelId,
+		String keywords, String rangeEnd, Integer rangeKey, String rangeStart,
+		int page, int pageSize) {
 
 		Map<String, Object> uriVariables = getUriVariables(faroProject);
 
@@ -1002,6 +1082,11 @@ public class ContactsEngineClientImpl
 		}
 
 		uriVariables.put("assetType", assetType);
+
+		if (campaignTouched != null) {
+			uriVariables.put("campaignTouched", campaignTouched);
+		}
+
 		uriVariables.put("channelId", channelId);
 
 		if (Validator.isNotNull(keywords)) {
@@ -1053,16 +1138,30 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public Results<Account> getAccounts(
-		FaroProject faroProject, String accountLifecycleId, String channelId,
-		String filterString, boolean includeAnonymousUsers, String query,
-		String rangeEnd, Integer rangeKey, String rangeStart, String segmentId,
-		int cur, int delta, String sortString) {
+		FaroProject faroProject, String channelId, String filterString,
+		String query, int cur, int delta, String sortString) {
+
+		return getAccounts(
+			faroProject, null, null, channelId, filterString, true, query, null,
+			null, null, null, cur, delta, sortString);
+	}
+
+	@Override
+	public Results<Account> getAccounts(
+		FaroProject faroProject, String accountLifecycleId, String campaignId,
+		String channelId, String filterString, boolean includeAnonymousUsers,
+		String query, String rangeEnd, Integer rangeKey, String rangeStart,
+		String segmentId, int cur, int delta, String sortString) {
 
 		Map<String, Object> uriVariables = getUriVariables(
 			faroProject, cur, delta, null);
 
 		if (Validator.isNotNull(accountLifecycleId)) {
 			uriVariables.put("accountLifecycleId", accountLifecycleId);
+		}
+
+		if (Validator.isNotNull(campaignId)) {
+			uriVariables.put("campaignId", campaignId);
 		}
 
 		if (Validator.isNotNull(channelId)) {
@@ -1110,16 +1209,6 @@ public class ContactsEngineClientImpl
 			uriVariables);
 
 		return pagedModel.getResults();
-	}
-
-	@Override
-	public Results<Account> getAccounts(
-		FaroProject faroProject, String channelId, String filterString,
-		String query, int cur, int delta, String sortString) {
-
-		return getAccounts(
-			faroProject, null, channelId, filterString, true, query, null, null,
-			null, null, cur, delta, sortString);
 	}
 
 	@Override
@@ -1744,6 +1833,15 @@ public class ContactsEngineClientImpl
 	}
 
 	@Override
+	public BigQueryPrice getBigQueryPrice(FaroProject faroProject) {
+		return get(
+			faroProject, Rels.BIGQUERY_PRICES,
+			new ParameterizedTypeReference<BigQueryPrice>() {
+			},
+			getUriVariables(faroProject));
+	}
+
+	@Override
 	public BlockedKeyword getBlockedKeyword(
 		FaroProject faroProject, String id) {
 
@@ -1849,14 +1947,47 @@ public class ContactsEngineClientImpl
 	}
 
 	@Override
+	public List<AcquisitionParameter> getCampaignAcquisitionParameters(
+			FaroProject faroProject, long channelId, String id, String rangeEnd,
+			Integer rangeKey, String rangeStart)
+		throws FaroEngineClientException {
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject, id);
+
+		uriVariables.put("channelId", channelId);
+
+		if (Validator.isNotNull(rangeEnd)) {
+			uriVariables.put("rangeEnd", rangeEnd);
+		}
+
+		if (rangeKey != null) {
+			uriVariables.put("rangeKey", rangeKey);
+		}
+
+		if (Validator.isNotNull(rangeStart)) {
+			uriVariables.put("rangeStart", rangeStart);
+		}
+
+		return get(
+			faroProject, Rels.CAMPAIGN_ACQUISITION_PROPERTIES,
+			new ParameterizedTypeReference<List<AcquisitionParameter>>() {
+			},
+			uriVariables);
+	}
+
+	@Override
 	public Results<Individual> getCampaignIndividuals(
-			FaroProject faroProject, long channelId, String id, String query,
-			String rangeEnd, Integer rangeKey, String rangeStart,
-			String sortString, int cur, int delta)
+			FaroProject faroProject, String accountIds, long channelId,
+			String id, String query, String rangeEnd, Integer rangeKey,
+			String rangeStart, String sortString, int cur, int delta)
 		throws FaroEngineClientException {
 
 		Map<String, Object> uriVariables = getUriVariables(
 			faroProject, cur, delta, null);
+
+		if (Validator.isNotNull(accountIds)) {
+			uriVariables.put("accountIds", accountIds);
+		}
 
 		uriVariables.put("channelId", channelId);
 		uriVariables.put("id", id);
@@ -1898,7 +2029,8 @@ public class ContactsEngineClientImpl
 	@Override
 	public List<CampaignMetric> getCampaignMetrics(
 			FaroProject faroProject, String accountIds, long channelId,
-			String rangeEnd, Integer rangeKey, String rangeStart)
+			String rangeEnd, Integer rangeKey, String rangeStart,
+			String selectedMetrics)
 		throws FaroEngineClientException {
 
 		Map<String, Object> uriVariables = getUriVariables(faroProject);
@@ -1921,11 +2053,39 @@ public class ContactsEngineClientImpl
 			uriVariables.put("rangeStart", rangeStart);
 		}
 
+		if (Validator.isNotNull(selectedMetrics)) {
+			uriVariables.put("selectedMetrics", selectedMetrics);
+		}
+
 		return get(
 			faroProject, Rels.CAMPAIGNS_METRICS,
 			new ParameterizedTypeReference<List<CampaignMetric>>() {
 			},
 			uriVariables);
+	}
+
+	@Override
+	public Results<CampaignName> getCampaignNames(
+		FaroProject faroProject, Long channelId, String query, int cur,
+		int delta) {
+
+		Map<String, Object> uriVariables = getUriVariables(
+			faroProject, cur, delta, null);
+
+		uriVariables.put("channelId", channelId);
+
+		if (Validator.isNotNull(query)) {
+			uriVariables.put("keywords", query);
+		}
+
+		PagedModel<?, CampaignName> pagedModel = get(
+			faroProject, Rels.CAMPAIGN_NAMES,
+			new ParameterizedTypeReference
+				<EntityModelPagedModel<CampaignName>>() {
+			},
+			uriVariables);
+
+		return pagedModel.getResults();
 	}
 
 	@Override
@@ -2060,6 +2220,30 @@ public class ContactsEngineClientImpl
 	}
 
 	@Override
+	public Map<String, Object> getConnector(
+		FaroProject faroProject, String providerType) {
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject);
+
+		uriVariables.put("providerType", providerType);
+
+		return get(
+			faroProject, Rels.CONNECTOR,
+			new ParameterizedTypeReference<Map<String, Object>>() {
+			},
+			uriVariables);
+	}
+
+	@Override
+	public List<Map<String, Object>> getConnectors(FaroProject faroProject) {
+		return get(
+			faroProject, Rels.CONNECTORS,
+			new ParameterizedTypeReference<List<Map<String, Object>>>() {
+			},
+			getUriVariables(faroProject));
+	}
+
+	@Override
 	public long getDXPUsersCount(FaroProject faroProject, String id) {
 		RestTemplate restTemplate = getRestTemplate(faroProject);
 
@@ -2085,6 +2269,17 @@ public class ContactsEngineClientImpl
 		throws FaroEngineClientException {
 
 		return get(faroProject, Rels.DATA_SOURCE, id, DataSource.class);
+	}
+
+	@Override
+	public List<DataSourceEntity> getDataSourceEntities(
+		FaroProject faroProject, String id) {
+
+		return get(
+			faroProject, Rels.DATA_SOURCE_ENTITIES,
+			new ParameterizedTypeReference<List<DataSourceEntity>>() {
+			},
+			getUriVariables(faroProject, id));
 	}
 
 	@Override
@@ -2142,6 +2337,17 @@ public class ContactsEngineClientImpl
 			uriVariables);
 
 		return pagedModel.getResults();
+	}
+
+	@Override
+	public Map<String, Object> getDataSourceInputs(
+		FaroProject faroProject, String id) {
+
+		return get(
+			faroProject, Rels.DATA_SOURCE_INPUTS,
+			new ParameterizedTypeReference<Map<String, Object>>() {
+			},
+			getUriVariables(faroProject, id));
 	}
 
 	@Override
@@ -2798,9 +3004,9 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public Results<IndividualSegment> getIndividualIndividualSegments(
-		FaroProject faroProject, String channelId, String individualId,
-		String query, String status, int cur, int delta,
-		List<OrderByField> orderByFields) {
+		FaroProject faroProject, String channelId,
+		List<String> excludedChannelIds, String individualId, String query,
+		String status, int cur, int delta, List<OrderByField> orderByFields) {
 
 		Map<String, Object> uriVariables = getUriVariables(
 			faroProject, cur, delta, orderByFields,
@@ -2814,6 +3020,12 @@ public class ContactsEngineClientImpl
 			filterBuilder.addFilter(
 				"channelId", FilterConstants.COMPARISON_OPERATOR_EQUALS,
 				Long.valueOf(channelId));
+		}
+
+		for (String excludedChannelId : excludedChannelIds) {
+			filterBuilder.addFilter(
+				"channelId", FilterConstants.COMPARISON_OPERATOR_NOT_EQUALS,
+				GetterUtil.getLong(excludedChannelId));
 		}
 
 		filterBuilder.addFilter(
@@ -2833,6 +3045,17 @@ public class ContactsEngineClientImpl
 			uriVariables);
 
 		return pagedModel.getResults();
+	}
+
+	@Override
+	public Results<IndividualSegment> getIndividualIndividualSegments(
+		FaroProject faroProject, String channelId, String individualId,
+		String query, String status, int cur, int delta,
+		List<OrderByField> orderByFields) {
+
+		return getIndividualIndividualSegments(
+			faroProject, channelId, Collections.emptyList(), individualId,
+			query, status, cur, delta, orderByFields);
 	}
 
 	@Override
@@ -3132,12 +3355,13 @@ public class ContactsEngineClientImpl
 	@Override
 	public Results<Individual> getIndividuals(
 		FaroProject faroProject, String accountId, List<String> accountTypes,
-		String activityStatus, String channelId, String dataSourceId,
-		List<String> fields, String filterString, boolean includeAnonymousUsers,
-		String individualSegmentId, List<String> individualTypes,
-		String interestName, String notIndividualSegmentId, String query,
-		String rangeEnd, Integer rangeKey, String rangeStart, int cur,
-		int delta, List<OrderByField> orderByFields) {
+		String activityStatus, String campaignId, String channelId,
+		String dataSourceId, List<String> fields, String filterString,
+		boolean includeAnonymousUsers, String individualSegmentId,
+		List<String> individualTypes, String interestName,
+		String notIndividualSegmentId, String query, String rangeEnd,
+		Integer rangeKey, String rangeStart, int cur, int delta,
+		List<OrderByField> orderByFields) {
 
 		Map<String, Object> uriVariables = getUriVariables(
 			faroProject, cur, delta, orderByFields,
@@ -3154,6 +3378,10 @@ public class ContactsEngineClientImpl
 
 		if (Validator.isNotNull(activityStatus)) {
 			uriVariables.put("activityStatus", activityStatus);
+		}
+
+		if (Validator.isNotNull(campaignId)) {
+			uriVariables.put("campaignId", campaignId);
 		}
 
 		if (Validator.isNotNull(channelId)) {
@@ -3585,7 +3813,7 @@ public class ContactsEngineClientImpl
 			OutputStream outputStream)
 		throws Exception {
 
-		RestTemplate restTemplate = getRestTemplate(faroProject);
+		RestTemplate restTemplate = getBackgroundRestTemplate(faroProject);
 
 		RequestCallback requestCallback = clientHttpRequest -> {
 			HttpHeaders httpHeaders = clientHttpRequest.getHeaders();
@@ -3604,6 +3832,41 @@ public class ContactsEngineClientImpl
 		restTemplate.execute(
 			getUriString(faroProject, path, queryParameters), HttpMethod.GET,
 			requestCallback, responseExtractor, getUriVariables(faroProject));
+	}
+
+	@Override
+	public List<Campaign> getTopCampaigns(
+			FaroProject faroProject, long channelId, String filterString,
+			String rangeEnd, Integer rangeKey, String rangeStart, int size)
+		throws FaroEngineClientException {
+
+		Map<String, Object> uriVariables = getUriVariables(faroProject);
+
+		uriVariables.put("channelId", channelId);
+
+		if (Validator.isNotNull(filterString)) {
+			uriVariables.put("filter", filterString);
+		}
+
+		if (Validator.isNotNull(rangeEnd)) {
+			uriVariables.put("rangeEnd", rangeEnd);
+		}
+
+		if (rangeKey != null) {
+			uriVariables.put("rangeKey", rangeKey);
+		}
+
+		if (Validator.isNotNull(rangeStart)) {
+			uriVariables.put("rangeStart", rangeStart);
+		}
+
+		uriVariables.put("size", size);
+
+		return get(
+			faroProject, Rels.CAMPAIGNS_TOP,
+			new ParameterizedTypeReference<List<Campaign>>() {
+			},
+			uriVariables);
 	}
 
 	@Override
@@ -3655,11 +3918,18 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public AccountLifecycle patchAccountLifecycle(
-		FaroProject faroProject, String id, Boolean defaultAccountLifecycle) {
+		FaroProject faroProject, String id,
+		List<AccountLifecycleMetricDefinition>
+			accountLifecycleMetricDefinitions,
+		Boolean defaultAccountLifecycle, long userId) {
 
 		AccountLifecycle accountLifecycle = new AccountLifecycle();
 
+		accountLifecycle.setAccountLifecycleMetricDefinitions(
+			accountLifecycleMetricDefinitions);
 		accountLifecycle.setDefaultAccountLifecycle(defaultAccountLifecycle);
+
+		_setAuthor(accountLifecycle, userId);
 
 		return patch(
 			faroProject, Rels.ACCOUNT_LIFECYCLE, id, accountLifecycle,
@@ -3703,13 +3973,14 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public DataSource patchDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
-		long userId) {
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String name, Provider provider,
+		String status, String url, long userId) {
 
 		return _patchDataSource(
-			faroProject, id, credentials, event, name, provider, status,
-			Rels.DATA_SOURCE, url, userId);
+			faroProject, id, authScheme, credentials, entities, event, inputs,
+			name, provider, status, Rels.DATA_SOURCE, url, userId);
 	}
 
 	@Override
@@ -3769,13 +4040,14 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public DataSource reconnectDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, Event event, Map<String, String> inputs,
+		String name, Provider provider, String status, String url,
 		long userId) {
 
 		return _patchDataSource(
-			faroProject, id, credentials, event, name, provider, status,
-			Rels.DATA_SOURCE_RECONNECT, url, userId);
+			faroProject, id, authScheme, credentials, null, event, inputs, name,
+			provider, status, Rels.DATA_SOURCE_RECONNECT, url, userId);
 	}
 
 	@Override
@@ -3789,6 +4061,23 @@ public class ContactsEngineClientImpl
 			faroProject, Rels.ACCOUNT_LIFECYCLE, accountLifecycle,
 			AccountLifecycle.class,
 			getUriVariables(faroProject, accountLifecycle.getId()));
+	}
+
+	@Override
+	public AccountLifecycleMetricDefinition
+		updateAccountLifecycleMetricDefinition(
+			FaroProject faroProject,
+			AccountLifecycleMetricDefinition accountLifecycleMetricDefinition,
+			long userId) {
+
+		_setAuthor(accountLifecycleMetricDefinition, userId);
+
+		return put(
+			faroProject, Rels.ACCOUNT_LIFECYCLE_METRIC,
+			accountLifecycleMetricDefinition,
+			AccountLifecycleMetricDefinition.class,
+			getUriVariables(
+				faroProject, accountLifecycleMetricDefinition.getId()));
 	}
 
 	@Override
@@ -3825,15 +4114,19 @@ public class ContactsEngineClientImpl
 
 	@Override
 	public DataSource updateDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String url,
-		long userId) {
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String name, Provider provider,
+		String status, String url, long userId) {
 
 		DataSource dataSource = new DataSource();
 
 		dataSource.setId(id);
+		dataSource.setAuthScheme(authScheme);
 		dataSource.setAuthor(getAuthor(userId));
 		dataSource.setCredentials(credentials);
+		dataSource.setEntities(entities);
+		dataSource.setInputs(inputs);
 		dataSource.setName(name);
 		dataSource.setProvider(provider);
 		dataSource.setStatus(status);
@@ -3844,6 +4137,13 @@ public class ContactsEngineClientImpl
 		return put(
 			faroProject, Rels.DATA_SOURCE, dataSource, DataSource.class,
 			getUriVariables(faroProject, id));
+	}
+
+	@Override
+	public void updateDataSourceEntities(
+		FaroProject faroProject, String id, List<DataSourceEntity> entities) {
+
+		patch(faroProject, Rels.DATA_SOURCE_ENTITIES, id, entities, Void.class);
 	}
 
 	@Override
@@ -4048,13 +4348,15 @@ public class ContactsEngineClientImpl
 	}
 
 	protected String getWorkspaceURL(long groupId) {
-		return FaroPropsValues.FARO_URL + "/workspace/" + groupId;
+		return EmailUtil.getWorkspaceURL(
+			_groupLocalService.fetchGroup(groupId));
 	}
 
 	private DataSource _patchDataSource(
-		FaroProject faroProject, String id, Credentials credentials,
-		Event event, String name, Provider provider, String status, String rel,
-		String url, long userId) {
+		FaroProject faroProject, String id, String authScheme,
+		Credentials credentials, List<DataSourceEntity> entities, Event event,
+		Map<String, String> inputs, String name, Provider provider,
+		String status, String rel, String url, long userId) {
 
 		Map<String, Object> dataSourcePatch = new HashMap<>();
 
@@ -4064,12 +4366,24 @@ public class ContactsEngineClientImpl
 			dataSourcePatch.put("author", author);
 		}
 
+		if (Validator.isNotNull(authScheme)) {
+			dataSourcePatch.put("authScheme", authScheme);
+		}
+
 		if (credentials != null) {
 			dataSourcePatch.put("credentials", credentials);
 		}
 
+		if (entities != null) {
+			dataSourcePatch.put("entities", entities);
+		}
+
 		if (event != null) {
 			dataSourcePatch.put("event", event);
+		}
+
+		if (inputs != null) {
+			dataSourcePatch.put("inputs", inputs);
 		}
 
 		if (Validator.isNotNull(name)) {
@@ -4102,9 +4416,26 @@ public class ContactsEngineClientImpl
 		accountLifecycle.setAuthorName(author.getName());
 	}
 
+	private void _setAuthor(
+		AccountLifecycleMetricDefinition accountLifecycleMetricDefinition,
+		long userId) {
+
+		Author author = getAuthor(userId);
+
+		if (author == null) {
+			return;
+		}
+
+		accountLifecycleMetricDefinition.setAuthorId(author.getId());
+		accountLifecycleMetricDefinition.setAuthorName(author.getName());
+	}
+
 	private static final String _FARO_TEMP_FIELD = "faro_temp_field";
 
 	private static final int _PAYLOAD_MAX_BYTE_SIZE = 200000;
+
+	@Reference
+	private GroupLocalService _groupLocalService;
 
 	@Reference
 	private UserLocalService _userLocalService;

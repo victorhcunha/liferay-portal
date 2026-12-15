@@ -33,6 +33,8 @@ import java.io.PrintWriter;
 import java.util.Dictionary;
 import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @author Iván Zaera Avellón
@@ -40,10 +42,12 @@ import java.util.Properties;
 public class CustomElementCETPortlet extends BaseCETPortlet<CustomElementCET> {
 
 	public CustomElementCETPortlet(
-		CustomElementCET customElementCET, Portal portal, String portletId) {
+		CustomElementCET customElementCET, String panelCategoryKey,
+		Portal portal, String portletId) {
 
 		super(customElementCET);
 
+		_panelCategoryKey = panelCategoryKey;
 		_portal = portal;
 		_portletId = portletId;
 	}
@@ -63,6 +67,8 @@ public class CustomElementCETPortlet extends BaseCETPortlet<CustomElementCET> {
 				cet.getPortletCategoryName()
 			).put(
 				"com.liferay.portlet.instanceable", cet.isInstanceable()
+			).put(
+				"com.liferay.portlet.panel.category.key", _panelCategoryKey
 			).put(
 				"jakarta.portlet.display-name", cet.getName(LocaleUtil.US)
 			).put(
@@ -135,8 +141,14 @@ public class CustomElementCETPortlet extends BaseCETPortlet<CustomElementCET> {
 		}
 
 		for (Map.Entry<Object, Object> entry : properties.entrySet()) {
+			String name = (String)entry.getKey();
+
+			if (!_isValidAttributeName(name)) {
+				continue;
+			}
+
 			printWriter.print(StringPool.SPACE);
-			printWriter.print(entry.getKey());
+			printWriter.print(name);
 			printWriter.print("=\"");
 			printWriter.print(
 				StringUtil.replace(
@@ -149,6 +161,18 @@ public class CustomElementCETPortlet extends BaseCETPortlet<CustomElementCET> {
 		printWriter.print(StringPool.GREATER_THAN);
 
 		printWriter.flush();
+	}
+
+	private boolean _isValidAttributeName(String name) {
+		Matcher matcher = _attributeNamePattern.matcher(name);
+
+		if (!matcher.matches() ||
+			StringUtil.startsWith(StringUtil.toLowerCase(name), "on")) {
+
+			return false;
+		}
+
+		return true;
 	}
 
 	private String[] _prepareURLs(long lastModified, String[] urls) {
@@ -180,6 +204,10 @@ public class CustomElementCETPortlet extends BaseCETPortlet<CustomElementCET> {
 	private static final Log _log = LogFactoryUtil.getLog(
 		CustomElementCETPortlet.class);
 
+	private static final Pattern _attributeNamePattern = Pattern.compile(
+		"[a-zA-Z_][a-zA-Z0-9_.:-]*");
+
+	private final String _panelCategoryKey;
 	private final Portal _portal;
 	private final String _portletId;
 

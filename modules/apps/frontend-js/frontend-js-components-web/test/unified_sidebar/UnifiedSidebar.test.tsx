@@ -3,34 +3,47 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {render, screen} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
 import '@testing-library/jest-dom';
 
 import UnifiedSidebar from '../../src/main/resources/META-INF/resources/unified_sidebar/UnifiedSidebar';
-import UnifiedSidebarSiteSelector from '../../src/main/resources/META-INF/resources/unified_sidebar/UnifiedSidebarSiteSelector';
+import {mockViewport} from '../__lib__/mockViewport';
+
+jest.mock('@clayui/shared', () => ({
+	...jest.requireActual('@clayui/shared'),
+	useIsMobileDevice: () => false,
+}));
 
 const DEFAULT_PROPS = {
 	categoryImageUrl: '/images/test-icon.svg',
 	label: 'Control Panel',
+	onOpenChange: () => {},
 };
 
+function renderWithToggler(
+	props: Partial<React.ComponentProps<typeof UnifiedSidebar>> = {}
+) {
+	return render(
+		<UnifiedSidebar
+			{...DEFAULT_PROPS}
+			navigationId="navigation"
+			{...props}
+		/>
+	);
+}
+
 describe('UnifiedSidebar', () => {
+	beforeEach(() => {
+		mockViewport(1440);
+	});
+
 	it('renders the label', () => {
 		render(<UnifiedSidebar {...DEFAULT_PROPS} />);
 
 		expect(screen.getByText('Control Panel')).toBeInTheDocument();
-	});
-
-	it('renders the product icon with the given image URL', () => {
-		const {container} = render(<UnifiedSidebar {...DEFAULT_PROPS} />);
-
-		expect(container.querySelector('img')).toHaveAttribute(
-			'src',
-			'/images/test-icon.svg'
-		);
 	});
 
 	it('renders children inside the panel body', () => {
@@ -51,63 +64,150 @@ describe('UnifiedSidebar', () => {
 		expect(screen.getByTestId('my-sidebar')).toBeInTheDocument();
 	});
 
-	it('renders headerActions inside the header', () => {
-		render(
-			<UnifiedSidebar
-				{...DEFAULT_PROPS}
-				headerActions={
-					<UnifiedSidebarSiteSelector
-						eventName="selectSite"
-						url="/select-site"
-					/>
-				}
-			/>
-		);
+	describe('when the pointer is over the toggle', () => {
+		it('shows the peek as an overlay without the backdrop', async () => {
+			renderWithToggler({backdrop: true});
 
-		expect(screen.getByLabelText('go-to-other-site')).toBeInTheDocument();
-	});
+			const panel = screen.getByTestId('unified-sidebar');
 
-	it('does not render the site selector button when headerActions is absent', () => {
-		render(<UnifiedSidebar {...DEFAULT_PROPS} />);
+			expect(panel).not.toHaveClass('c-slideout-show');
 
-		expect(
-			screen.queryByLabelText('go-to-other-site')
-		).not.toBeInTheDocument();
-	});
+			await userEvent.hover(screen.getByLabelText('pin-product-menu'));
 
-	describe('when LPD-57922 is enabled', () => {
-		beforeEach(() => {
-			Liferay.FeatureFlags['LPD-57922'] = true;
+			expect(panel.closest('.c-slideout')).not.toHaveClass(
+				'c-slideout-push'
+			);
+			expect(panel).toHaveClass('c-slideout-show');
+			expect(
+				document.querySelector('.c-slideout-backdrop')
+			).not.toBeInTheDocument();
 		});
 
-		afterEach(() => {
-			Liferay.FeatureFlags['LPD-57922'] = false;
-		});
+		it('hides the peek on Escape without unpinning the sidebar', async () => {
+			const onOpenChange = jest.fn();
 
-		it('shows the color scheme toggle button', () => {
-			render(
-				<UnifiedSidebar
-					{...DEFAULT_PROPS}
-					colorScheme="light"
-					colorSchemeSessionKey="colorScheme"
-				/>
+			renderWithToggler({onOpenChange});
+
+			const panel = screen.getByTestId('unified-sidebar');
+
+			await userEvent.hover(screen.getByLabelText('pin-product-menu'));
+
+			expect(panel).toHaveClass('c-slideout-show');
+
+			await userEvent.keyboard('{Escape}');
+
+			await waitFor(() =>
+				expect(panel).not.toHaveClass('c-slideout-show')
 			);
 
-			expect(
-				screen.getByLabelText('switch-to-dark-mode')
-			).toBeInTheDocument();
+			expect(onOpenChange).not.toHaveBeenCalled();
+		});
+
+		it('pins the sidebar from the toggle of the peek', async () => {
+			const onOpenChange = jest.fn();
+
+			renderWithToggler({onOpenChange});
+
+			const toggler = screen.getByLabelText('pin-product-menu');
+
+			await userEvent.hover(toggler);
+
+			expect(toggler).toHaveAttribute('aria-expanded', 'false');
+			expect(toggler.querySelector('img')).toHaveAttribute(
+				'src',
+				'/images/test-icon.svg'
+			);
+
+			await userEvent.click(toggler);
+
+			expect(onOpenChange).toHaveBeenCalledWith(true);
+		});
+
+		it('hides the peek from the close button without unpinning the sidebar', async () => {
+			const onOpenChange = jest.fn();
+
+			renderWithToggler({onOpenChange});
+
+			const panel = screen.getByTestId('unified-sidebar');
+
+			await userEvent.hover(screen.getByLabelText('pin-product-menu'));
+
+			expect(panel).toHaveClass('c-slideout-show');
+
+			await userEvent.click(screen.getByLabelText('close-product-menu'));
+
+			await waitFor(() =>
+				expect(panel).not.toHaveClass('c-slideout-show')
+			);
+
+			expect(onOpenChange).not.toHaveBeenCalled();
 		});
 	});
 
-	it('does not show the color scheme toggle button when LPD-57922 is disabled', () => {
-		render(<UnifiedSidebar {...DEFAULT_PROPS} />);
+	describe('with the toggler', () => {
+		it('renders no toggle without a navigation id', () => {
+			render(<UnifiedSidebar {...DEFAULT_PROPS} open />);
 
-		expect(
-			screen.queryByLabelText('switch-to-dark-mode')
-		).not.toBeInTheDocument();
+			expect(
+				screen.queryByLabelText('unpin-product-menu')
+			).not.toBeInTheDocument();
+		});
+
+		it('renders the toggle inside the toggler container', () => {
+			const slot = document.body.appendChild(
+				document.createElement('div')
+			);
+
+			try {
+				const {container} = renderWithToggler({togglerContainer: slot});
+
+				expect(
+					slot.querySelector('.unified-sidebar-toggler')
+				).toBeInTheDocument();
+				expect(
+					container.querySelector('.unified-sidebar-toggler')
+				).not.toBeInTheDocument();
+			}
+			finally {
+				slot.remove();
+			}
+		});
+
+		it.each([undefined, null])(
+			'renders the toggle right before the panel when the toggler container is %s',
+			(togglerContainer) => {
+				const {container} = renderWithToggler({togglerContainer});
+
+				const layer = container.querySelector(
+					'.unified-sidebar-toggler'
+				)!;
+				const panel = screen.getByTestId('unified-sidebar');
+
+				expect(layer).toBeInTheDocument();
+				expect(
+					layer.compareDocumentPosition(
+						panel.closest('.c-slideout')!
+					) & Node.DOCUMENT_POSITION_FOLLOWING
+				).toBeTruthy();
+			}
+		);
+
+		it('unpins the pinned sidebar from the toggle', async () => {
+			const onOpenChange = jest.fn();
+
+			renderWithToggler({onOpenChange, open: true});
+
+			const toggler = screen.getByLabelText('unpin-product-menu');
+
+			expect(toggler).toHaveAttribute('aria-expanded', 'true');
+
+			await userEvent.click(toggler);
+
+			expect(onOpenChange).toHaveBeenCalledWith(false);
+		});
 	});
 
-	it('calls onOpenChange when the close button is clicked', async () => {
+	it('closes the pinned sidebar from a keyboard only close button', async () => {
 		const onOpenChange = jest.fn();
 
 		render(
@@ -118,25 +218,24 @@ describe('UnifiedSidebar', () => {
 			/>
 		);
 
-		await userEvent.click(screen.getByLabelText('close-product-menu'));
+		const closeButton = screen.getByLabelText('close-product-menu');
+
+		expect(closeButton).toHaveClass('sr-only-focusable');
+
+		await userEvent.click(closeButton);
 
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
-	it('uses the custom headerMessages when provided', async () => {
-		const onOpenChange = jest.fn();
-
+	it('labels the close button with the caller message', () => {
 		render(
 			<UnifiedSidebar
 				{...DEFAULT_PROPS}
-				headerMessages={{closeAriaLabel: 'close-site-panel'}}
-				onOpenChange={onOpenChange}
+				headerMessages={{closeAriaLabel: 'Close Applications'}}
 				open
 			/>
 		);
 
-		await userEvent.click(screen.getByLabelText('close-site-panel'));
-
-		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(screen.getByLabelText('Close Applications')).toBeInTheDocument();
 	});
 });

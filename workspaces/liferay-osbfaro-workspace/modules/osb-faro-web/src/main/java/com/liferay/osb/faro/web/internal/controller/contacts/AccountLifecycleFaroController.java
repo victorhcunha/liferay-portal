@@ -8,6 +8,7 @@ package com.liferay.osb.faro.web.internal.controller.contacts;
 import com.liferay.osb.faro.engine.client.model.Account;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycle;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetric;
+import com.liferay.osb.faro.engine.client.model.AccountLifecycleMetricDefinition;
 import com.liferay.osb.faro.engine.client.model.AccountLifecycleStageMetric;
 import com.liferay.osb.faro.engine.client.model.Results;
 import com.liferay.osb.faro.web.internal.controller.BaseFaroController;
@@ -21,6 +22,7 @@ import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.annotation.security.RolesAllowed;
 
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
@@ -62,6 +64,17 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 		return contactsEngineClient.addAccountLifecycle(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId),
 			accountLifecycleFaroParam.getValue(), channelId, getUserId());
+	}
+
+	@DELETE
+	@Path("/{id}")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
+	public void deleteAccountLifecycle(
+			@PathParam("groupId") long groupId, @PathParam("id") String id)
+		throws Exception {
+
+		contactsEngineClient.deleteAccountLifecycle(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id);
 	}
 
 	@GET
@@ -156,13 +169,19 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
 	public AccountLifecycle patchAccountLifecycle(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@DefaultValue(StringPool.BLANK)
+			@FormParam("accountLifecycleMetrics")
+			FaroParam
+				<List<AccountLifecycleMetricDefinition>>
+					accountLifecycleMetricDefinitionsFaroParam,
 			@FormParam("defaultAccountLifecycle") Boolean
 				defaultAccountLifecycle)
 		throws Exception {
 
 		return contactsEngineClient.patchAccountLifecycle(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-			defaultAccountLifecycle);
+			accountLifecycleMetricDefinitionsFaroParam.getValue(),
+			defaultAccountLifecycle, getUserId());
 	}
 
 	@Path("/{id}")

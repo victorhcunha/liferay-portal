@@ -6,20 +6,26 @@
 import ClayButton from '@clayui/button';
 import {ClayCheckbox, ClayRadio} from '@clayui/form';
 import ClayLayout from '@clayui/layout';
-import {PageTreePickerModal} from '@liferay/layout-js-components-web';
+import {
+	DateModifiedRange,
+	PageTreePickerModal,
+} from '@liferay/layout-js-components-web';
 import {sub} from 'frontend-js-web';
 import React, {useId, useState} from 'react';
 
 import {
 	LayoutSetSelection,
+	LayoutSetVisibility,
 	PortletDataHandlerSelection,
 	isAllLayoutsSelected,
 } from '../../../utils/contentSelection';
+import {toDateModifiedRange} from '../../../utils/toDateModifiedRange';
 import {PageTreeModalConfiguration} from '../../PageTreeModal';
 import SectionTags from './SectionTags';
 
 interface Props {
 	additionCount?: number;
+	availableLayoutSetVisibilities: LayoutSetVisibility[];
 	deletionCount?: number;
 	label: string;
 	onChange: (value: PortletDataHandlerSelection | undefined) => void;
@@ -94,21 +100,21 @@ function LayoutVisibilitySelector({
 
 export default function LayoutSetControl({
 	additionCount,
+	availableLayoutSetVisibilities,
 	deletionCount,
 	label,
 	onChange,
 	pageTreeModalConfiguration,
 	portletDataHandlerSelection,
 }: Props) {
-	const {
-		pageSize,
-		privateLayoutsAvailable,
-		siteExternalReferenceCode,
-		title,
-	} = pageTreeModalConfiguration;
+	const {dateFilter, pageSize, siteExternalReferenceCode, title} =
+		pageTreeModalConfiguration;
 
 	const checkboxId = useId();
 
+	const [dateModifiedRange, setDateModifiedRange] = useState<
+		DateModifiedRange | undefined
+	>();
 	const [showModal, setShowModal] = useState(false);
 
 	const layoutSetSelection = (
@@ -117,9 +123,15 @@ export default function LayoutSetControl({
 			: {}
 	) as LayoutSetSelection;
 
-	const {privateLayout = false} = layoutSetSelection;
+	const [defaultLayoutSetVisibility] = availableLayoutSetVisibilities;
+
+	const {privateLayout = defaultLayoutSetVisibility === 'private'} =
+		layoutSetSelection;
 
 	const isAll = isAllLayoutsSelected(portletDataHandlerSelection);
+
+	const multipleLayoutSetVisibilities =
+		availableLayoutSetVisibilities.length > 1;
 
 	const selected = typeof portletDataHandlerSelection === 'object';
 
@@ -156,14 +168,23 @@ export default function LayoutSetControl({
 						</div>
 
 						<SelectPagesButton
-							onClick={() => setShowModal(true)}
-							privateLayout={privateLayout}
+							onClick={() => {
+								setDateModifiedRange(
+									toDateModifiedRange(dateFilter)
+								);
+								setShowModal(true);
+							}}
+							privateLayout={
+								multipleLayoutSetVisibilities
+									? privateLayout
+									: undefined
+							}
 						/>
 					</div>
 				</ClayLayout.ContentCol>
 			</ClayLayout.ContentRow>
 
-			{privateLayoutsAvailable && selected && (
+			{multipleLayoutSetVisibilities && selected && (
 				<LayoutVisibilitySelector
 					label={label}
 					onSetMode={(nextPrivateLayout) =>
@@ -175,6 +196,7 @@ export default function LayoutSetControl({
 
 			{showModal && (
 				<PageTreePickerModal
+					dateModifiedRange={dateModifiedRange}
 					initialSelection={
 						selected ? {...layoutSetSelection, privateLayout} : null
 					}
@@ -190,6 +212,11 @@ export default function LayoutSetControl({
 					}}
 					pageSize={pageSize}
 					privateLayout={privateLayout}
+					rootLabel={
+						multipleLayoutSetVisibilities
+							? undefined
+							: Liferay.Language.get('pages')
+					}
 					siteExternalReferenceCode={siteExternalReferenceCode}
 					title={title}
 				/>

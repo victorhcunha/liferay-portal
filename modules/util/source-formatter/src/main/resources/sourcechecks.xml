@@ -780,6 +780,10 @@
 
 		<!-- Liferay Source Checks -->
 
+		<check name="BlankPropertyToStringCheck">
+			<category name="Styling" />
+			<description name="Finds cases where `StringUtil.merge` should be used (instead of `ArrayUtil.toString` or `ListUtil.toString` with a blank or null property name)." />
+		</check>
 		<check name="CopyrightCheck">
 			<category name="Styling" />
 			<description name="Validates `copyright` header." />
@@ -925,6 +929,10 @@
 			<category name="Performance" />
 			<description name="Checks that we do not concatenate more than 3 String objects." />
 		</check>
+		<check name="JavaPanelAppPortletIdCheck">
+			<category name="Miscellaneous" />
+			<description name="Finds unnecessary `getPortletId` overrides in panel apps." />
+		</check>
 		<check name="JavaProviderTypeAnnotationCheck">
 			<category name="Bug Prevention" />
 			<description name="Performs several checks on classes with `@ProviderType` annotation." />
@@ -994,6 +1002,10 @@
 		<check name="JavaSwitchCheck">
 			<category name="Styling" />
 			<description name="Checks that `if/else` statement is used instead of `switch` statement." />
+		</check>
+		<check name="JavaSystemBundleContextCheck">
+			<category name="Bug Prevention" />
+			<description name="Finds cases where the bundle's own `BundleContext` should be used (instead of `SystemBundleUtil.getBundleContext()`)." />
 		</check>
 		<check name="JavaSystemEventAnnotationCheck">
 			<category name="Bug Prevention" />
@@ -1103,6 +1115,10 @@
 			<category name="Bug Prevention" />
 			<description name="Validates the values of parameters passed to `_log.*` calls." />
 			<property name="enabled" value="false" />
+		</check>
+		<check name="MVCRenderCommandViewTemplateCheck">
+			<category name="Performance" />
+			<description name="Finds MVC render commands that only map `/` to a constant path that the portlet can declare as `view-template`." />
 		</check>
 		<check name="ResourceBundleCheck">
 			<category name="Bug Prevention" />
@@ -1441,6 +1457,10 @@
 
 		<!-- Liferay Source Checks -->
 
+		<check name="BlankPropertyToStringCheck">
+			<category name="Styling" />
+			<description name="Finds cases where `StringUtil.merge` should be used (instead of `ArrayUtil.toString` or `ListUtil.toString` with a blank or null property name)." />
+		</check>
 		<check name="CopyrightCheck">
 			<category name="Styling" />
 			<description name="Validates `copyright` header." />
@@ -1867,6 +1887,10 @@
 		</check>
 	</source-processor>
 	<source-processor name="SHSourceProcessor">
+		<check name="SHMultilineConditionIndentationCheck">
+			<category name="Styling" />
+			<description name="Aligns the continuation lines of multiline conditions under the first test." />
+		</check>
 		<check name="SHSubshellCheck">
 			<category name="Bug Prevention" />
 			<description name="Checks that local variables are not assigned via subshells." />

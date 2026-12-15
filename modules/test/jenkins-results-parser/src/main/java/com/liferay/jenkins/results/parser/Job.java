@@ -46,6 +46,8 @@ public interface Job {
 
 	public List<Build> getBuildHistory(JenkinsMaster jenkinsMaster);
 
+	public List<String> getBuildHistoryURLs(JenkinsMaster jenkinsMaster);
+
 	public BuildProfile getBuildProfile();
 
 	public String getCompanyDefaultLocale();
@@ -154,7 +156,7 @@ public interface Job {
 			_string = string;
 		}
 
-		private static Map<String, BuildProfile> _buildProfiles =
+		private static final Map<String, BuildProfile> _buildProfiles =
 			new HashMap<>();
 
 		static {

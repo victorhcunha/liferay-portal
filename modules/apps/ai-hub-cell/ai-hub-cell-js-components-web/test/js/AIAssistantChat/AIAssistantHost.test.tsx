@@ -15,7 +15,11 @@ import React from 'react';
 
 import '@testing-library/jest-dom';
 
-import {open} from '../../../src/main/resources/META-INF/resources/js/AIAssistantChat/AIAssistant';
+import {
+	open,
+	registerDefaultCommand,
+	unregisterDefaultCommand,
+} from '../../../src/main/resources/META-INF/resources/js/AIAssistantChat/AIAssistant';
 import AIAssistantHost from '../../../src/main/resources/META-INF/resources/js/AIAssistantChat/AIAssistantHost';
 import AIAssistantTriggerButton from '../../../src/main/resources/META-INF/resources/js/AIAssistantChat/AIAssistantTriggerButton';
 import {
@@ -184,10 +188,12 @@ describe('AIAssistantHost', () => {
 		(window as unknown as {[key: string]: unknown})[
 			'__LIFERAY_AI_ASSISTANT_SINGLETON__'
 		] = {
+			defaultCommands: new Map(),
 			eventBound: true,
+			expandedPreferences: new Map(),
 			hostMounted: true,
 			listeners: new Set(),
-			state: {command: null},
+			state: {command: null, expanded: false},
 		};
 
 		hostContainerStub = document.createElement('div');
@@ -647,7 +653,11 @@ describe('AIAssistantHost', () => {
 
 		expect(mockPostChat).toHaveBeenCalledWith(
 			expect.objectContaining({
-				chatContext: {live: 'value', scope: 'static'},
+				chatContext: {
+					live: 'value',
+					scope: 'static',
+					siteId: expect.anything(),
+				},
 			})
 		);
 	});
@@ -795,6 +805,22 @@ describe('AIAssistantHost', () => {
 		).toBeInTheDocument();
 	});
 
+	it('opens an expanded dropdown command as a sidebar that can be minimized', async () => {
+		await renderAndOpen({defaultExpanded: true, presentation: 'dropdown'});
+
+		const sidebar = await waitForSidebarOpen();
+
+		await act(async () => {
+			fireEvent.click(
+				within(sidebar).getByRole('button', {name: 'minimize'})
+			);
+		});
+
+		expect(
+			screen.getByRole('button', {name: 'maximize'})
+		).toBeInTheDocument();
+	});
+
 	it('renders the panel header actions as small buttons', async () => {
 		await renderAndOpen();
 
@@ -806,7 +832,7 @@ describe('AIAssistantHost', () => {
 		);
 	});
 
-	it('reopens with the last presentation for an open event', async () => {
+	it('opens the sidebar for an open event after a dropdown was closed', async () => {
 		await renderAndOpen();
 
 		await act(async () => {
@@ -819,12 +845,89 @@ describe('AIAssistantHost', () => {
 			});
 		});
 
+		const sidebar = await waitForSidebarOpen();
+
 		expect(
-			screen.getByRole('button', {name: 'maximize'})
+			within(sidebar).getByPlaceholderText('ask-me-anything')
 		).toBeInTheDocument();
 		expect(
-			screen.queryByRole('button', {name: 'minimize'})
+			screen.queryByRole('button', {name: 'maximize'})
 		).not.toBeInTheDocument();
+	});
+
+	it('sends the context of a default command registered after the host rendered', async () => {
+		const fakeEventSource = createFakeEventSource();
+
+		mockCreateEventSource.mockResolvedValue(fakeEventSource as never);
+
+		await act(async () => {
+			renderHost();
+		});
+
+		await act(async () => {
+			fakeEventSource.emit('Subscribe', 'ref-code');
+		});
+
+		await act(async () => {
+			registerDefaultCommand({
+				context: {externalReferenceCode: 'erc'},
+				instructionDefinitionScope: 'late-scope',
+				triggerId: 'late',
+			});
+		});
+
+		await act(async () => {
+			getLiferayHandler('openAIAssistantChat')?.({
+				message: 'Translate Content',
+			});
+		});
+
+		expect(mockPostChat).toHaveBeenCalledWith(
+			expect.objectContaining({
+				chatContext: expect.objectContaining({
+					externalReferenceCode: 'erc',
+				}),
+				instructionDefinitionScope: 'late-scope',
+			})
+		);
+
+		unregisterDefaultCommand('late');
+	});
+
+	it('sends the context of the page trigger when opened by an open event', async () => {
+		const fakeEventSource = createFakeEventSource();
+
+		mockCreateEventSource.mockResolvedValue(fakeEventSource as never);
+
+		await renderAndOpen({
+			context: {scope: 'page'},
+			presentation: 'sidebar',
+		});
+
+		await act(async () => {
+			fakeEventSource.emit('Subscribe', 'ref-code');
+		});
+
+		const sidebar = await waitForSidebarOpen();
+
+		await act(async () => {
+			fireEvent.keyDown(document, {key: 'Escape'});
+		});
+
+		await waitFor(() => expect(sidebar).toHaveAttribute('inert'));
+
+		await act(async () => {
+			getLiferayHandler('openAIAssistantChat')?.({
+				message: 'Translate Content',
+			});
+		});
+
+		expect(mockPostChat).toHaveBeenCalledWith(
+			expect.objectContaining({
+				chatContext: expect.objectContaining({scope: 'page'}),
+				instructionDefinitionScope: 'test-scope',
+			})
+		);
 	});
 
 	it('opens the sidebar for an open event with no prior command', async () => {
@@ -1536,7 +1639,11 @@ describe('AIAssistantHost', () => {
 
 			expect(mockPostChat).toHaveBeenLastCalledWith(
 				expect.objectContaining({
-					chatContext: {live: 'old', scope: 'old'},
+					chatContext: {
+						live: 'old',
+						scope: 'old',
+						siteId: expect.anything(),
+					},
 				})
 			);
 
@@ -1556,7 +1663,7 @@ describe('AIAssistantHost', () => {
 
 			expect(mockPostChat).toHaveBeenLastCalledWith(
 				expect.objectContaining({
-					chatContext: {scope: 'new'},
+					chatContext: {scope: 'new', siteId: expect.anything()},
 					message: 'second message',
 				})
 			);
@@ -1576,10 +1683,92 @@ describe('AIAssistantHost', () => {
 
 			expect(mockPostChat).toHaveBeenLastCalledWith(
 				expect.objectContaining({
-					chatContext: {},
+					chatContext: {siteId: expect.anything()},
 					message: 'third message',
 				})
 			);
 		});
+	});
+
+	describe('container', () => {
+		let container: HTMLDivElement;
+
+		beforeEach(() => {
+			container = document.createElement('div');
+
+			container.id = 'ai-assistant-container';
+
+			document.body.appendChild(container);
+		});
+
+		afterEach(() => {
+			container.remove();
+
+			jest.restoreAllMocks();
+		});
+
+		it('renders a command with a container inside it', async () => {
+			await renderAndOpen({
+				containerId: 'ai-assistant-container',
+				presentation: 'sidebar',
+			});
+
+			expect(
+				within(container).getByRole('complementary', {
+					name: 'ai-assistant',
+				})
+			).toBeInTheDocument();
+			expect(screen.getAllByRole('complementary')).toHaveLength(1);
+
+			await act(async () => {
+				fireEvent.click(
+					within(container).getByRole('button', {name: 'close'})
+				);
+			});
+
+			expect(container).toBeEmptyDOMElement();
+		});
+
+		it('minimizes an expanded command with a container to a dropdown', async () => {
+			await renderAndOpen({
+				containerId: 'ai-assistant-container',
+				defaultExpanded: true,
+				presentation: 'dropdown',
+			});
+
+			await act(async () => {
+				fireEvent.click(
+					within(container).getByRole('button', {name: 'minimize'})
+				);
+			});
+
+			expect(container).toBeEmptyDOMElement();
+			expect(
+				screen.getByRole('button', {name: 'maximize'})
+			).toBeInTheDocument();
+		});
+
+		it('warns when the container is not found', async () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation();
+
+			await renderAndOpen({
+				containerId: 'missing-container',
+				presentation: 'sidebar',
+			});
+
+			expect(warn).toHaveBeenCalledWith(
+				'AI Assistant container missing-container was not found'
+			);
+		});
+	});
+
+	it('renders the trigger with the given size', async () => {
+		await act(async () => {
+			renderHost({size: 'sm'});
+		});
+
+		expect(screen.getByRole('button', {name: 'ai-assistant'})).toHaveClass(
+			'btn-sm'
+		);
 	});
 });

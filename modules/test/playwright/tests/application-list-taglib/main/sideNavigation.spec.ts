@@ -3,13 +3,18 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {expect, mergeTests} from '@playwright/test';
+import {Locator, Page, expect, mergeTests} from '@playwright/test';
 
 import {globalMenuPagesTest} from '../../../fixtures/globalMenuPagesTest';
 import {isolatedSiteTest} from '../../../fixtures/isolatedSiteTest';
 import {loginTest} from '../../../fixtures/loginTest';
-import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
-import {closeProductMenu, openProductMenu} from '../../../utils/productMenu';
+import {hoverAndExpectToBeVisible} from '../../../utils/hoverAndExpectToBeVisible';
+import {
+	closeProductMenu,
+	expectTogglerToKeepItsBox,
+	getSidebarToggler,
+	openProductMenu,
+} from '../../../utils/productMenu';
 import {waitForPageToBeLoaded} from '../../../utils/waitForPageToBeLoaded';
 import {contentDashboardPagesTest} from '../../content-dashboard-web/main/fixtures/contentDashboardPagesTest';
 
@@ -51,36 +56,6 @@ test(
 );
 
 test(
-	'A user can select a site using the site selector',
-	{tag: '@LPD-73706'},
-	async ({globalMenuPage, page}) => {
-		await test.step('Go to an Applications Panel page', async () => {
-			await globalMenuPage.goToApplications();
-		});
-
-		await test.step('Open site selector and select a site', async () => {
-			const goToOtherSiteButton = page.getByRole('button', {
-				name: 'Go to Other Site',
-			});
-
-			await clickAndExpectToBeVisible({
-				target: page.getByRole('heading', {
-					name: 'Select Site',
-				}),
-				trigger: goToOtherSiteButton,
-			});
-
-			await page
-				.frameLocator('iframe[title="Select Site"]')
-				.getByRole('link', {exact: true, name: 'Liferay DXP Site'})
-				.click();
-
-			await waitForPageToBeLoaded(page);
-		});
-	}
-);
-
-test(
 	'The toggle button opens/hides the side navigation menu',
 	{tag: '@LPD-73706'},
 	async ({globalMenuPage, page}) => {
@@ -111,7 +86,6 @@ test(
 		});
 
 		const menu = page.getByLabel('Applications Menu', {exact: true});
-		const toggler = page.getByTestId('sideNavigationToggler');
 
 		const testCases = [
 			{expectedState: false, initialState: true},
@@ -124,7 +98,12 @@ test(
 					visible: initialState,
 				});
 
-				await toggler.click();
+				if (expectedState) {
+					await openProductMenu(page);
+				}
+				else {
+					await closeProductMenu(page);
+				}
 
 				await expect(menu).toBeVisible({
 					visible: expectedState,
@@ -257,13 +236,13 @@ test(
 			const toggler = page.getByTestId('sideNavigationToggler');
 
 			await expect(sideNavigation).toBeVisible();
-			await expect(toggler).toBeVisible();
 
-			await toggler.click();
+			await closeProductMenu(page);
 
 			await expect(sideNavigation).toBeHidden();
+			await expect(toggler).toBeVisible();
 
-			await toggler.click();
+			await openProductMenu(page);
 
 			await expect(sideNavigation).toBeVisible();
 		}
@@ -272,6 +251,8 @@ test(
 			await contentDashboardPage.goto(site.friendlyUrlPath);
 
 			await waitForPageToBeLoaded(page);
+
+			await openProductMenu(page);
 
 			await expectSideNavigationToBeRendered();
 		});
@@ -426,5 +407,145 @@ test(
 				})
 			).toHaveAttribute('aria-expanded');
 		});
+	}
+);
+
+test(
+	'Hovering the toggle makes the hidden side navigation peek without moving the page',
+	{tag: '@LPD-110660'},
+	async ({globalMenuPage, page}) => {
+		const menu = page.getByLabel('Control Panel Menu', {exact: true});
+		const pageBody = page.locator('.portlet-boundary').first();
+		const toggler = page.getByTestId('sideNavigationToggler');
+
+		try {
+			await test.step('Go to the Control Panel and hide the menu', async () => {
+				await globalMenuPage.goToControlPanel();
+
+				await closeProductMenu(page);
+
+				await expect(menu).toBeHidden();
+			});
+
+			const pageBodyBox = await pageBody.boundingBox();
+
+			await test.step('Hover the toggle and wait for the slide in to end', async () => {
+				await hoverAndExpectToBeVisible({
+					target: menu,
+					trigger: toggler,
+				});
+
+				await expect(menu).toBeInViewport({ratio: 1});
+			});
+
+			await test.step('The page did not move', async () => {
+				expect(await pageBody.boundingBox()).toEqual(pageBodyBox);
+			});
+		}
+		finally {
+			await openProductMenu(page);
+		}
+	}
+);
+
+test(
+	'The toggle stays in the same place when the side navigation is closed, peeking and pinned',
+	{tag: '@LPD-118568'},
+	async ({globalMenuPage, page}) => {
+		await globalMenuPage.goToControlPanel();
+
+		try {
+			await expectTogglerToKeepItsBox(page);
+		}
+		finally {
+			await openProductMenu(page);
+		}
+	}
+);
+
+async function expectFocusWithin(locator: Locator) {
+	await expect
+		.poll(() =>
+			locator.evaluate((element) =>
+				element.contains(document.activeElement)
+			)
+		)
+		.toBe(true);
+}
+
+async function expectSkipLinksAboveToggler(page: Page) {
+	const skipLink = page.getByRole('link', {name: 'Skip to Main Content'});
+
+	await skipLink.focus();
+
+	const skipLinkBox = await skipLink.boundingBox();
+	const togglerBox = await getSidebarToggler(page).boundingBox();
+
+	if (!skipLinkBox || !togglerBox) {
+		throw new Error('The skip link and the toggle must both be visible');
+	}
+
+	const left = Math.max(skipLinkBox.x, togglerBox.x);
+	const right = Math.min(
+		skipLinkBox.x + skipLinkBox.width,
+		togglerBox.x + togglerBox.width
+	);
+	const top = Math.max(skipLinkBox.y, togglerBox.y);
+	const bottom = Math.min(
+		skipLinkBox.y + skipLinkBox.height,
+		togglerBox.y + togglerBox.height
+	);
+
+	expect(right - left).toBeGreaterThan(0);
+	expect(bottom - top).toBeGreaterThan(0);
+
+	await expect
+		.poll(() =>
+			page.evaluate(
+				([x, y]) =>
+					!!document
+						.elementFromPoint(x, y)
+						?.closest('.quick-access-nav'),
+				[(left + right) / 2, (top + bottom) / 2]
+			)
+		)
+		.toBe(true);
+}
+
+test(
+	'The toggle comes first in tab order, right before the pinned side navigation',
+	{tag: '@LPD-118568'},
+	async ({globalMenuPage, page}) => {
+		await globalMenuPage.goToControlPanel();
+
+		await closeProductMenu(page);
+
+		await openProductMenu(page);
+
+		await expectFocusWithin(page.getByTestId('sideNavigation'));
+
+		const toggler = page.getByTestId('sideNavigationToggler');
+
+		await toggler.focus();
+
+		await page.keyboard.press('Shift+Tab');
+
+		await expectFocusWithin(page.locator('nav.quick-access-nav'));
+
+		await toggler.focus();
+
+		await page.keyboard.press('Tab');
+
+		await expectFocusWithin(page.getByTestId('sideNavigation'));
+	}
+);
+
+test(
+	'The skip links stay above the sidebar toggle',
+	{tag: '@LPD-118568'},
+	async ({globalMenuPage, page}) => {
+		await globalMenuPage.goToControlPanel();
+
+		await expectSkipLinksAboveToggler(page);
 	}
 );

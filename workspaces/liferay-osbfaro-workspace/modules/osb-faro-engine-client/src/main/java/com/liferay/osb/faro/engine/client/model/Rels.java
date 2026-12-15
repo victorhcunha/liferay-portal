@@ -19,6 +19,12 @@ public interface Rels {
 	public static final String ACCOUNT_LIFECYCLE_ACCOUNTS =
 		"account-lifecycle-accounts";
 
+	public static final String ACCOUNT_LIFECYCLE_METRIC =
+		"account-lifecycle-metric";
+
+	public static final String ACCOUNT_LIFECYCLE_METRICS =
+		"account-lifecycle-metrics";
+
 	public static final String ACCOUNT_LIFECYCLE_NEW_ACCOUNTS =
 		"account-lifecycle-new-accounts";
 
@@ -86,6 +92,8 @@ public interface Rels {
 
 	public static final String ASSETS = "assets";
 
+	public static final String BIGQUERY_PRICES = "bigquery-prices";
+
 	public static final String BLOCKED_KEYWORD = "blocked-keyword";
 
 	public static final String BLOCKED_KEYWORDS = "blocked-keywords";
@@ -96,11 +104,18 @@ public interface Rels {
 
 	public static final String CAMPAIGN_ACCOUNTS = "campaign-accounts";
 
+	public static final String CAMPAIGN_ACQUISITION_PROPERTIES =
+		"campaign-acquisition-properties";
+
 	public static final String CAMPAIGN_INDIVIDUALS = "campaign-individuals";
+
+	public static final String CAMPAIGN_NAMES = "campaign-names";
 
 	public static final String CAMPAIGNS = "campaigns";
 
 	public static final String CAMPAIGNS_METRICS = "campaigns-metrics";
+
+	public static final String CAMPAIGNS_TOP = "campaigns-top";
 
 	public static final String CATALOG_FIELDS = "catalog-fields";
 
@@ -111,6 +126,10 @@ public interface Rels {
 	public static final String CHANNEL_DATA_SOURCES = "channel-data-sources";
 
 	public static final String CHANNELS = "channels";
+
+	public static final String CONNECTOR = "connector";
+
+	public static final String CONNECTORS = "connectors";
 
 	public static final String CSV_INDIVIDUALS = "csv-individuals";
 
@@ -125,7 +144,11 @@ public interface Rels {
 	public static final String DATA_SOURCE_DISCONNECT_ALL =
 		"data-source-disconnect-all";
 
+	public static final String DATA_SOURCE_ENTITIES = "data-source-entities";
+
 	public static final String DATA_SOURCE_FIELDS = "data-source-fields";
+
+	public static final String DATA_SOURCE_INPUTS = "data-source-inputs";
 
 	public static final String DATA_SOURCE_METRICS_ACCOUNTS_COUNT =
 		"data-source-metrics-accounts-count";

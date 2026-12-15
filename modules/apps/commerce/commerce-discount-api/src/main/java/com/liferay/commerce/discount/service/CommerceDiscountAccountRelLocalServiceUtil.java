@@ -124,17 +124,6 @@ public class CommerceDiscountAccountRelLocalServiceUtil {
 			commerceDiscountAccountRelId);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static void deleteCommerceDiscountAccountRelsBycommerceAccountId(
-		long commerceAccountId) {
-
-		getService().deleteCommerceDiscountAccountRelsBycommerceAccountId(
-			commerceAccountId);
-	}
-
 	public static void deleteCommerceDiscountAccountRelsByCommerceDiscountId(
 			long commerceDiscountId)
 		throws PortalException {
@@ -245,13 +234,6 @@ public class CommerceDiscountAccountRelLocalServiceUtil {
 			commerceDiscountAccountRelId);
 	}
 
-	public static CommerceDiscountAccountRel fetchCommerceDiscountAccountRel(
-		long commerceAccountId, long commerceDiscountId) {
-
-		return getService().fetchCommerceDiscountAccountRel(
-			commerceAccountId, commerceDiscountId);
-	}
-
 	/**
 	 * Returns the commerce discount account rel with the matching UUID and company.
 	 *
@@ -340,13 +322,6 @@ public class CommerceDiscountAccountRelLocalServiceUtil {
 		return getService().getCommerceDiscountAccountRelsCount();
 	}
 
-	public static int getCommerceDiscountAccountRelsCount(
-		long commerceDiscountId) {
-
-		return getService().getCommerceDiscountAccountRelsCount(
-			commerceDiscountId);
-	}
-
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
 		getExportActionableDynamicQuery(
 			com.liferay.exportimport.kernel.lar.PortletDataContext
@@ -407,4 +382,4 @@ public class CommerceDiscountAccountRelLocalServiceUtil {
 			CommerceDiscountAccountRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1161196225
+// LIFERAY-SERVICE-BUILDER-HASH:557423353

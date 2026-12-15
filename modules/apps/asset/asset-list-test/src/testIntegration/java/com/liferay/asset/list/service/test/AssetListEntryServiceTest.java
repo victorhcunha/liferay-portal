@@ -16,11 +16,14 @@ import com.liferay.asset.list.model.AssetListEntryAssetEntryRel;
 import com.liferay.asset.list.service.AssetListEntryAssetEntryRelLocalService;
 import com.liferay.asset.list.service.AssetListEntryAudienceEntryRelLocalService;
 import com.liferay.asset.list.service.AssetListEntryService;
+import com.liferay.asset.list.test.util.AssetListEntryAssetEntryRelTestUtil;
 import com.liferay.asset.list.test.util.AssetListTestUtil;
 import com.liferay.asset.list.util.comparator.AssetListEntryCreateDateComparator;
 import com.liferay.asset.list.util.comparator.AssetListEntryTitleComparator;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.asset.test.util.asset.renderer.factory.TestAssetRendererFactory;
+import com.liferay.audiences.model.AudiencesEntry;
+import com.liferay.audiences.service.AudiencesEntryLocalService;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
@@ -47,6 +50,7 @@ import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -85,7 +89,9 @@ public class AssetListEntryServiceTest {
 	public void testAddAssetEntrySelectionsWithAudienceEntryERC()
 		throws PortalException {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -143,7 +149,9 @@ public class AssetListEntryServiceTest {
 	public void testAddAssetEntrySelectionsWithoutPermission()
 		throws Exception {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -201,7 +209,7 @@ public class AssetListEntryServiceTest {
 
 	@Test
 	public void testAssetEntrySelectionAllowsSameAssetEntryForDifferentSegmentsEntries()
-		throws PortalException {
+		throws Exception {
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -234,14 +242,14 @@ public class AssetListEntryServiceTest {
 
 		Assert.assertEquals(
 			2,
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId()));
 	}
 
 	@Test
 	public void testAssetEntrySelectionDontAddAssetEntryRelIfExist()
-		throws PortalException {
+		throws Exception {
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -262,7 +270,7 @@ public class AssetListEntryServiceTest {
 			new long[] {assetEntry.getEntryId()}, 0, serviceContext);
 
 		int assetListEntriesAssetEntryRelsCount =
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId());
 
@@ -272,14 +280,14 @@ public class AssetListEntryServiceTest {
 
 		Assert.assertEquals(
 			assetListEntriesAssetEntryRelsCount,
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId()));
 	}
 
 	@Test
 	public void testAssetEntrySelectionDontDuplicateAssetEntryRel()
-		throws PortalException {
+		throws Exception {
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -302,7 +310,7 @@ public class AssetListEntryServiceTest {
 
 		Assert.assertEquals(
 			1,
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId()));
 	}
@@ -345,10 +353,6 @@ public class AssetListEntryServiceTest {
 					SegmentsEntryConstants.ID_DEFAULT, QueryUtil.ALL_POS,
 					QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			assetListEntryAssetEntryRels.toString(),
-			expectedAssetEntryIds.length, assetListEntryAssetEntryRels.size());
-
 		for (int i = 0; i < expectedAssetEntryIds.length; i++) {
 			AssetListEntryAssetEntryRel assetListEntryAssetEntryRel =
 				assetListEntryAssetEntryRels.get(i);
@@ -358,6 +362,10 @@ public class AssetListEntryServiceTest {
 				expectedAssetEntryIds[i],
 				assetListEntryAssetEntryRel.getAssetEntryId());
 		}
+
+		Assert.assertEquals(
+			assetListEntryAssetEntryRels.toString(),
+			expectedAssetEntryIds.length, assetListEntryAssetEntryRels.size());
 	}
 
 	@Test
@@ -372,7 +380,9 @@ public class AssetListEntryServiceTest {
 	public void testDeleteAssetEntrySelectionWithAudienceEntryERC()
 		throws PortalException {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -407,7 +417,9 @@ public class AssetListEntryServiceTest {
 	public void testDeleteAssetEntrySelectionWithoutPermission()
 		throws Exception {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -603,8 +615,7 @@ public class AssetListEntryServiceTest {
 			_group.getGroupId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 			orderByComparator);
 
-		AssetListEntry lastAssetListEntry = assetListEntries.get(
-			assetListEntries.size() - 1);
+		AssetListEntry lastAssetListEntry = assetListEntries.getLast();
 
 		Assert.assertEquals(lastAssetListEntry, assetListEntry);
 	}
@@ -648,8 +659,7 @@ public class AssetListEntryServiceTest {
 			_group.getGroupId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 			orderByComparator);
 
-		AssetListEntry lastAssetListEntry = assetListEntries.get(
-			assetListEntries.size() - 1);
+		AssetListEntry lastAssetListEntry = assetListEntries.getLast();
 
 		Assert.assertEquals(lastAssetListEntry, assetListEntry);
 	}
@@ -769,7 +779,9 @@ public class AssetListEntryServiceTest {
 	public void testMoveAssetEntrySelectionWithAudienceEntryERC()
 		throws PortalException {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -798,7 +810,9 @@ public class AssetListEntryServiceTest {
 	public void testMoveAssetEntrySelectionWithoutPermission()
 		throws Exception {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -848,7 +862,9 @@ public class AssetListEntryServiceTest {
 				RandomTestUtil.randomString(), _group.getGroupId(),
 				RandomTestUtil.randomString(), typeSettings, serviceContext);
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		_addAssetListEntryAudienceEntryRel(
 			assetListEntry, audienceEntryERC, typeSettings, serviceContext);
@@ -867,9 +883,14 @@ public class AssetListEntryServiceTest {
 			assetListEntry.getTypeSettings(audienceEntryERC));
 	}
 
-	@FeatureFlag("LPD-109242")
+	@FeatureFlags(
+		featureFlags = {
+			@FeatureFlag("LPD-109242"),
+			@FeatureFlag(enable = false, value = "LPD-78863")
+		}
+	)
 	@Test
-	public void testUpdateAssetListEntryTypeSettingsWithAudienceEntryERCAndSegmentsEntryVariation()
+	public void testUpdateAssetListEntryTypeSettingsWithAudienceEntryERCAndAssetListEntrySegmentsEntryRel()
 		throws PortalException {
 
 		String journalArticleTypeSettings = _getTypeSettings(
@@ -890,7 +911,9 @@ public class AssetListEntryServiceTest {
 			_getTypeSettings("com.liferay.blogs.model.BlogsEntry"),
 			serviceContext);
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		_addAssetListEntryAudienceEntryRel(
 			assetListEntry, audienceEntryERC, journalArticleTypeSettings,
@@ -912,7 +935,9 @@ public class AssetListEntryServiceTest {
 	public void testUpdateAssetListEntryTypeSettingsWithoutPermission()
 		throws Exception {
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		AssetListEntry assetListEntry = _addManualAssetListEntry(
 			audienceEntryERC,
@@ -928,7 +953,12 @@ public class AssetListEntryServiceTest {
 		}
 	}
 
-	@FeatureFlag("LPD-109242")
+	@FeatureFlags(
+		featureFlags = {
+			@FeatureFlag("LPD-109242"),
+			@FeatureFlag(enable = false, value = "LPD-78863")
+		}
+	)
 	@Test
 	public void testUpdateAssetListEntryWithAudienceEntryERC()
 		throws PortalException {
@@ -944,7 +974,10 @@ public class AssetListEntryServiceTest {
 				_getTypeSettings("com.liferay.journal.model.JournalArticle"),
 				serviceContext);
 
-		String audienceEntryERC = RandomTestUtil.randomString();
+		AudiencesEntry audiencesEntry = _addAudiencesEntry(
+			_group.getExternalReferenceCode());
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		String typeSettings = UnicodePropertiesBuilder.put(
 			"groupIds", _group.getGroupId()
@@ -965,7 +998,7 @@ public class AssetListEntryServiceTest {
 
 	@FeatureFlag(enable = false, value = "LPD-109242")
 	@Test
-	public void testUpdateAssetListEntryWithSegmentsEntryIdAndAudienceEntryVariation()
+	public void testUpdateAssetListEntryWithSegmentsEntryIdAndAssetListEntryAudienceEntryRel()
 		throws PortalException {
 
 		String journalArticleTypeSettings = _getTypeSettings(
@@ -981,8 +1014,10 @@ public class AssetListEntryServiceTest {
 				RandomTestUtil.randomString(), journalArticleTypeSettings,
 				serviceContext);
 
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
 		_addAssetListEntryAudienceEntryRel(
-			assetListEntry, RandomTestUtil.randomString(),
+			assetListEntry, audiencesEntry.getExternalReferenceCode(),
 			_getTypeSettings("com.liferay.blogs.model.BlogsEntry"),
 			serviceContext);
 
@@ -1048,6 +1083,15 @@ public class AssetListEntryServiceTest {
 				typeSettings, serviceContext);
 	}
 
+	private AudiencesEntry _addAudiencesEntry(String... groupERCs)
+		throws PortalException {
+
+		return _audiencesEntryLocalService.addAudiencesEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			"{\"conjunction\": \"AND\", \"rules\": []}",
+			RandomTestUtil.randomString(), groupERCs);
+	}
+
 	private AssetListEntry _addManualAssetListEntry(
 			String audienceEntryERC, ServiceContext serviceContext)
 		throws PortalException {
@@ -1096,6 +1140,9 @@ public class AssetListEntryServiceTest {
 
 	@Inject
 	private AssetListEntryService _assetListEntryService;
+
+	@Inject
+	private AudiencesEntryLocalService _audiencesEntryLocalService;
 
 	@DeleteAfterTestRun
 	private Group _group;

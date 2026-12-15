@@ -13,8 +13,9 @@
 		margin 500ms ease;
 	z-index: 988;
 
-	body.product-menu-open & {
-		margin-left: $liferay-sidebars-width;
+	body.product-menu-open &,
+	body.product-menu-unified-sidebar.c-slideout-shown & {
+		margin-left: var(--product-menu-width, #{$liferay-sidebars-width});
 	}
 
 	body.open-admin-panel & {

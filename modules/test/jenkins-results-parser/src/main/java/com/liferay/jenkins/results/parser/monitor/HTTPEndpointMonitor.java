@@ -5,11 +5,11 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 
 import java.io.FileNotFoundException;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,11 +22,19 @@ public class HTTPEndpointMonitor extends BaseMonitor {
 	public HTTPEndpointMonitor(MonitorConfig monitorConfig) {
 		super(monitorConfig);
 
+		Map<String, String> parameters = monitorConfig.getParameters();
+
 		_endpointURL = getRequiredURLParameter(
-			"url", monitorConfig.getParameters(), "http://", "https://");
-		_latencyMaximumMillis = getLongValue(
-			"threshold", 0, "latency.maximum.millis",
-			monitorConfig.getThresholds());
+			"url", parameters, "http://", "https://");
+
+		String masterName = parameters.get("master.name");
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(masterName)) {
+			_jenkinsMaster = null;
+		}
+		else {
+			_jenkinsMaster = JenkinsMaster.getInstance(masterName);
+		}
 
 		_remoteEndpointURL = JenkinsResultsParserUtil.getRemoteURL(
 			_endpointURL);
@@ -37,7 +45,14 @@ public class HTTPEndpointMonitor extends BaseMonitor {
 		long currentTimeMillis =
 			JenkinsResultsParserUtil.getCurrentTimeMillis();
 
-		long startTimestamp = System.currentTimeMillis();
+		if ((_jenkinsMaster != null) && _jenkinsMaster.isBlacklisted() &&
+			_jenkinsMaster.isWhitelisted()) {
+
+			return new MonitorResult(
+				JenkinsResultsParserUtil.combine(
+					_jenkinsMaster.getName(), " is blacklisted"),
+				null, MonitorResult.Status.OK, currentTimeMillis);
+		}
 
 		try {
 			JenkinsResultsParserUtil.toString(
@@ -49,28 +64,10 @@ public class HTTPEndpointMonitor extends BaseMonitor {
 				MonitorResult.Status.CRITICAL, currentTimeMillis);
 		}
 
-		long latencyMillis = System.currentTimeMillis() - startTimestamp;
-
-		Map<String, String> metrics = new LinkedHashMap<>();
-
-		metrics.put("latency.millis", String.valueOf(latencyMillis));
-
-		if ((_latencyMaximumMillis > 0) &&
-			(latencyMillis > _latencyMaximumMillis)) {
-
-			return new MonitorResult(
-				JenkinsResultsParserUtil.combine(
-					"Endpoint ", _remoteEndpointURL, " responded in ",
-					String.valueOf(latencyMillis),
-					" ms, exceeding its maximum latency of ",
-					String.valueOf(_latencyMaximumMillis), " ms"),
-				metrics, MonitorResult.Status.CRITICAL, currentTimeMillis);
-		}
-
 		return new MonitorResult(
 			JenkinsResultsParserUtil.combine(
 				"Endpoint ", _remoteEndpointURL, " is OK"),
-			metrics, MonitorResult.Status.OK, currentTimeMillis);
+			null, MonitorResult.Status.OK, currentTimeMillis);
 	}
 
 	@Override
@@ -102,7 +99,7 @@ public class HTTPEndpointMonitor extends BaseMonitor {
 		"HTTP response code: (?<responseCode>\\d+)");
 
 	private final String _endpointURL;
-	private final long _latencyMaximumMillis;
+	private final JenkinsMaster _jenkinsMaster;
 	private final String _remoteEndpointURL;
 
 }

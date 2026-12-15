@@ -25,6 +25,7 @@ import com.liferay.document.library.kernel.exception.InvalidFileException;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
 import com.liferay.document.library.kernel.model.DLVersionNumberIncrease;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
+import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
@@ -248,6 +249,13 @@ public class EditCommerceChannelMVCActionCommand
 		CommerceChannel commerceChannel =
 			_commerceChannelService.getCommerceChannel(commerceChannelId);
 
+		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
+			WebKeys.THEME_DISPLAY);
+
+		_commerceChannelPermission.check(
+			themeDisplay.getPermissionChecker(), commerceChannel,
+			ActionKeys.UPDATE);
+
 		_updateAccountCartMaxAllowed(actionRequest, commerceChannel);
 		_updateAccountEntryValidationSettings(actionRequest, commerceChannel);
 		_updatePurchaseOrderNumber(actionRequest, commerceChannel);
@@ -374,13 +382,6 @@ public class EditCommerceChannelMVCActionCommand
 			ActionRequest actionRequest, CommerceChannel commerceChannel)
 		throws Exception {
 
-		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
-			WebKeys.THEME_DISPLAY);
-
-		_commerceChannelPermission.check(
-			themeDisplay.getPermissionChecker(), commerceChannel,
-			ActionKeys.UPDATE);
-
 		List<ObjectValuePair<Long, String>> workflowDefinitionOVPs =
 			new ArrayList<>(2);
 
@@ -423,18 +424,14 @@ public class EditCommerceChannelMVCActionCommand
 			return;
 		}
 
-		FileEntry newFileEntry = _dlAppLocalService.getFileEntry(fileEntryId);
+		FileEntry newFileEntry = _dlAppService.getFileEntry(fileEntryId);
 
 		if (!Objects.equals(newFileEntry.getExtension(), "jrxml")) {
-			_dlAppLocalService.deleteFileEntry(newFileEntry.getFileEntryId());
-
 			throw new FileExtensionException.InvalidExtension();
 		}
 
 		if (!_commerceReportExporter.isValidJRXMLTemplate(
 				newFileEntry.getContentStream())) {
-
-			_dlAppLocalService.deleteFileEntry(newFileEntry.getFileEntryId());
 
 			throw new InvalidFileException();
 		}
@@ -449,20 +446,14 @@ public class EditCommerceChannelMVCActionCommand
 				System.currentTimeMillis(), StringPool.PERIOD,
 				newFileEntry.getExtension());
 
-			try {
-				_dlAppLocalService.addFileEntry(
-					"ORDER_PRINT_TEMPLATE", commerceChannel.getUserId(),
-					commerceChannel.getGroupId(),
-					DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
-					newFileEntry.getFileName(), newFileEntry.getMimeType(),
-					formattedFileName, StringPool.BLANK, StringPool.BLANK,
-					StringPool.BLANK, newFileEntry.getContentStream(),
-					newFileEntry.getSize(), null, null, null,
-					new ServiceContext());
-			}
-			finally {
-				_dlAppLocalService.deleteFileEntry(fileEntryId);
-			}
+			_dlAppLocalService.addFileEntry(
+				"ORDER_PRINT_TEMPLATE", commerceChannel.getUserId(),
+				commerceChannel.getGroupId(),
+				DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+				newFileEntry.getFileName(), newFileEntry.getMimeType(),
+				formattedFileName, StringPool.BLANK, StringPool.BLANK,
+				StringPool.BLANK, newFileEntry.getContentStream(),
+				newFileEntry.getSize(), null, null, null, new ServiceContext());
 		}
 		else {
 			_dlAppLocalService.updateFileEntry(
@@ -492,6 +483,9 @@ public class EditCommerceChannelMVCActionCommand
 
 	@Reference
 	private DLAppLocalService _dlAppLocalService;
+
+	@Reference
+	private DLAppService _dlAppService;
 
 	@Reference
 	private Portal _portal;

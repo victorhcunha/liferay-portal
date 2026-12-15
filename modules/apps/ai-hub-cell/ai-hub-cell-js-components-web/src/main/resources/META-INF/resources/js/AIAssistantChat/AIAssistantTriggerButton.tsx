@@ -11,7 +11,9 @@ import {
 	ensureHost,
 	getState,
 	open,
+	registerDefaultCommand,
 	subscribe,
+	unregisterDefaultCommand,
 } from './AIAssistant';
 import AIAssistantTrigger from './components/AIAssistantTrigger';
 
@@ -25,6 +27,7 @@ type AIAssistantTriggerButtonProps = Omit<
 	label?: string;
 	onOpen?: () => void;
 	round?: boolean;
+	size?: React.ComponentProps<typeof AIAssistantTrigger>['size'];
 	triggerId?: string;
 };
 
@@ -35,6 +38,7 @@ const AIAssistantTriggerButton: React.FC<AIAssistantTriggerButtonProps> = ({
 	label,
 	onOpen,
 	round = true,
+	size,
 	triggerId,
 	...command
 }) => {
@@ -47,6 +51,18 @@ const AIAssistantTriggerButton: React.FC<AIAssistantTriggerButtonProps> = ({
 	useEffect(() => {
 		ensureHost();
 	}, []);
+
+	useEffect(() => {
+		registerDefaultCommand({
+			presentation: 'sidebar',
+			...command,
+			anchorId:
+				anchorId && document.getElementById(anchorId) ? anchorId : id,
+			triggerId: id,
+		});
+
+		return () => unregisterDefaultCommand(id);
+	});
 
 	const handleClick = () => {
 		if (active) {
@@ -76,6 +92,7 @@ const AIAssistantTriggerButton: React.FC<AIAssistantTriggerButtonProps> = ({
 			label={label}
 			onClick={handleClick}
 			round={round}
+			size={size}
 		/>
 	);
 };

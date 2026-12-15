@@ -60,6 +60,18 @@ export class JournalPage {
 		);
 	}
 
+	async gotoAddFeed({
+		newFeedId,
+		siteUrl,
+	}: {
+		newFeedId: string;
+		siteUrl: Site['friendlyUrlPath'];
+	}) {
+		await this.page.goto(
+			`/group${siteUrl}${PORTLET_URLS.journal}&${JOURNAL_NAMESPACE}mvcPath=${encodeURIComponent('/edit_feed.jsp')}&${JOURNAL_NAMESPACE}newFeedId=${encodeURIComponent(newFeedId)}`
+		);
+	}
+
 	async gotoFolder({
 		folderId,
 		siteUrl,
@@ -278,6 +290,17 @@ export class JournalPage {
 			.click();
 
 		await expect(dialog).toBeHidden();
+	}
+
+	async search(keywords: string) {
+		const searchInput = this.page.getByRole('searchbox', {
+			name: 'Search for:',
+		});
+
+		await searchInput.fill(keywords);
+		await searchInput.press('Enter');
+
+		await this.page.waitForURL(/_keywords=/);
 	}
 
 	async selectItem(index: number) {

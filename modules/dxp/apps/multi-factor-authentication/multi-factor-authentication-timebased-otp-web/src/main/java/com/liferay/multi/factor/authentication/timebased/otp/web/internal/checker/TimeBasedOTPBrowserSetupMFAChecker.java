@@ -27,22 +27,25 @@ import com.liferay.portal.kernel.audit.AuditException;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRouterUtil;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Company;
-import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
+import com.liferay.portal.kernel.security.fips.FIPSAuditEvent;
+import com.liferay.portal.kernel.security.fips.FIPSAuditUtil;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.settings.LocalizedValuesMap;
 import com.liferay.portal.kernel.util.EscapableObject;
 import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.security.audit.event.generators.util.AuditMessageBuilder;
 
@@ -63,9 +66,12 @@ import java.security.MessageDigest;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+
+import jodd.util.Base32;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
@@ -91,6 +97,23 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse, long userId)
 		throws IOException, ServletException {
+
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				userId);
+
+		if (_isMaximumAllowedAttemptsReached(mfaTimeBasedOTPEntry)) {
+			Date lastFailDate = mfaTimeBasedOTPEntry.getLastFailDate();
+
+			long time =
+				(_mfaTimeBasedOTPConfiguration.retryTimeout() * Time.SECOND) +
+					lastFailDate.getTime();
+
+			httpServletRequest.setAttribute(
+				MFATimeBasedOTPWebKeys.
+					MFA_TIME_BASED_OTP_FAILED_ATTEMPTS_RETRY_TIMEOUT,
+				Math.ceilDiv(time - System.currentTimeMillis(), Time.SECOND));
+		}
 
 		RequestDispatcher requestDispatcher =
 			_servletContext.getRequestDispatcher(
@@ -124,7 +147,8 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 
 			httpServletRequest.setAttribute(
 				MFATimeBasedOTPWebKeys.MFA_TIME_BASED_OTP_ALGORITHM,
-				PropsValues.FIPS_ENABLED ? "SHA256" : "SHA1");
+				StringUtil.removeSubstring(
+					MFATimeBasedOTPUtil.getAlgorithm(), "Hmac"));
 			httpServletRequest.setAttribute(
 				MFATimeBasedOTPWebKeys.
 					MFA_TIME_BASED_OTP_CHECKER_DISPLAY_CONTEXT,
@@ -214,13 +238,15 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 			httpServletRequest, "mfaTimeBasedOTP");
 
 		try {
+			String algorithm = MFATimeBasedOTPUtil.getAlgorithm();
+
 			if (MFATimeBasedOTPUtil.verifyTimeBasedOTP(
-					_mfaTimeBasedOTPConfiguration.clockSkew(),
+					algorithm, _mfaTimeBasedOTPConfiguration.clockSkew(),
 					mfaTimeBasedOTPSharedSecret, mfaTimeBasedOTP)) {
 
 				MFATimeBasedOTPEntry timeBasedOTPEntry =
 					_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-						userId, mfaTimeBasedOTPSharedSecret);
+						userId, algorithm, mfaTimeBasedOTPSharedSecret);
 
 				if (timeBasedOTPEntry != null) {
 					_mfaTimeBasedOTPAuditMessageBuilder.routeAuditMessage(
@@ -266,7 +292,11 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 			return false;
 		}
 
-		if (!isAvailable(user.getUserId())) {
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				user.getUserId());
+
+		if (mfaTimeBasedOTPEntry == null) {
 			if (_log.isWarnEnabled()) {
 				_log.warn(
 					"Requested time-based one time password for user" + userId +
@@ -282,10 +312,46 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 			return false;
 		}
 
+		if (_isMaximumAllowedAttemptsReached(mfaTimeBasedOTPEntry)) {
+			_mfaTimeBasedOTPAuditMessageBuilder.routeAuditMessage(
+				_mfaTimeBasedOTPAuditMessageBuilder.
+					buildVerificationFailureAuditMessage(
+						user, _getClassName(),
+						"Reached maximum allowed attempts"));
+
+			return false;
+		}
+
 		String mfaTimeBasedOTP = ParamUtil.getString(
 			httpServletRequest, "mfaTimeBasedOTP");
 
 		if (Validator.isBlank(mfaTimeBasedOTP)) {
+			return false;
+		}
+
+		String plaintextSharedSecret =
+			_mfaTimeBasedOTPEntryLocalService.getPlaintextSharedSecret(
+				mfaTimeBasedOTPEntry);
+
+		if (PropsValues.FIPS_ENABLED &&
+			(Base32.decode(plaintextSharedSecret).length < MFATimeBasedOTPUtil.
+				MFA_TIMEBASED_OTP_FIPS_ALGORITHM_KEY_SIZE_MIN)) {
+
+			removeExistingSetup(user.getUserId());
+
+			FIPSAuditEvent fipsAuditEvent = new FIPSAuditEvent(
+				"mfa-timebased-otp-setup-removed",
+				FIPSAuditEvent.Severity.WARNING);
+
+			fipsAuditEvent.put("company-id", user.getCompanyId());
+			fipsAuditEvent.put("user-id", user.getUserId());
+
+			FIPSAuditUtil.write(fipsAuditEvent);
+
+			SessionErrors.add(
+				httpServletRequest, "mfaVerificationFailedReason",
+				"your-time-based-one-time-password-setup-was-removed");
+
 			return false;
 		}
 
@@ -294,7 +360,10 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 
 		String remoteAddress = originalHttpServletRequest.getRemoteAddr();
 
-		if (_verify(mfaTimeBasedOTP, user, httpServletRequest)) {
+		if (_verify(
+				httpServletRequest, mfaTimeBasedOTP, mfaTimeBasedOTPEntry,
+				plaintextSharedSecret, user)) {
+
 			HttpSession httpSession = originalHttpServletRequest.getSession();
 
 			httpSession.setAttribute(
@@ -390,6 +459,43 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 		Class<?> clazz = getClass();
 
 		return clazz.getName();
+	}
+
+	private boolean _isMaximumAllowedAttemptsReached(
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry) {
+
+		if (mfaTimeBasedOTPEntry == null) {
+			return false;
+		}
+
+		Date lastFailDate = mfaTimeBasedOTPEntry.getLastFailDate();
+
+		if ((lastFailDate == null) ||
+			(_mfaTimeBasedOTPConfiguration.failedAttemptsAllowed() < 0) ||
+			(_mfaTimeBasedOTPConfiguration.failedAttemptsAllowed() >
+				mfaTimeBasedOTPEntry.getFailedAttempts()) ||
+			(_mfaTimeBasedOTPConfiguration.retryTimeout() < 0)) {
+
+			return false;
+		}
+
+		long time =
+			(_mfaTimeBasedOTPConfiguration.retryTimeout() * Time.SECOND) +
+				lastFailDate.getTime();
+
+		if (time > System.currentTimeMillis()) {
+			return true;
+		}
+
+		try {
+			_mfaTimeBasedOTPEntryLocalService.resetFailedAttempts(
+				mfaTimeBasedOTPEntry.getUserId());
+		}
+		catch (PortalException portalException) {
+			_log.error(portalException);
+		}
+
+		return false;
 	}
 
 	private boolean _isVerified(HttpSession httpSession, long userId) {
@@ -506,32 +612,40 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 	}
 
 	private boolean _verify(
-			String mfaTimeBasedOTP, User user,
-			HttpServletRequest httpServletRequest)
+			HttpServletRequest httpServletRequest, String mfaTimeBasedOTP,
+			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry,
+			String plaintextSharedSecret, User user)
 		throws Exception {
-
-		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
-			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
-				user.getUserId());
-
-		if (mfaTimeBasedOTPEntry == null) {
-			return false;
-		}
 
 		String lastValidTOTP = mfaTimeBasedOTPEntry.getLastValidTOTP();
 
-		if (!MessageDigest.isEqual(
+		if (MessageDigest.isEqual(
 				mfaTimeBasedOTP.getBytes(StandardCharsets.UTF_8),
 				lastValidTOTP.getBytes(StandardCharsets.UTF_8))) {
 
-			return MFATimeBasedOTPUtil.verifyTimeBasedOTP(
-				_mfaTimeBasedOTPConfiguration.clockSkew(),
-				_mfaTimeBasedOTPEntryLocalService.getPlaintextSharedSecret(
-					mfaTimeBasedOTPEntry),
-				mfaTimeBasedOTP);
+			_sendEmail(user, user.getEmailAddress(), httpServletRequest);
+
+			return false;
 		}
 
-		_sendEmail(user, user.getEmailAddress(), httpServletRequest);
+		if (Validator.isNotNull(mfaTimeBasedOTPEntry.getAlgorithm())) {
+			return MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+				mfaTimeBasedOTPEntry.getAlgorithm(),
+				_mfaTimeBasedOTPConfiguration.clockSkew(),
+				plaintextSharedSecret, mfaTimeBasedOTP);
+		}
+
+		for (String algorithm : MFATimeBasedOTPUtil.getAlgorithms()) {
+			if (MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					algorithm, _mfaTimeBasedOTPConfiguration.clockSkew(),
+					plaintextSharedSecret, mfaTimeBasedOTP)) {
+
+				_mfaTimeBasedOTPEntryLocalService.updateAlgorithm(
+					user.getUserId(), algorithm);
+
+				return true;
+			}
+		}
 
 		return false;
 	}
@@ -694,14 +808,6 @@ public class TimeBasedOTPBrowserSetupMFAChecker
 
 		private void _setVerificationResult(
 			AuditMessage auditMessage, String outcome) {
-
-			long companyId = auditMessage.getCompanyId();
-
-			if ((companyId == CompanyConstants.SYSTEM) ||
-				!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-6417")) {
-
-				return;
-			}
 
 			JSONObject additionalInfoJSONObject =
 				auditMessage.getAdditionalInfo();

@@ -501,16 +501,6 @@ public class CPDefinitionOptionRelLocalServiceWrapper
 			cpDefinitionId, start, end);
 	}
 
-	@Override
-	public java.util.List<CPDefinitionOptionRel> getCPDefinitionOptionRels(
-		long cpDefinitionId, int start, int end,
-		com.liferay.portal.kernel.util.OrderByComparator<CPDefinitionOptionRel>
-			orderByComparator) {
-
-		return _cpDefinitionOptionRelLocalService.getCPDefinitionOptionRels(
-			cpDefinitionId, start, end, orderByComparator);
-	}
-
 	/**
 	 * Returns all the cp definition option rels matching the UUID and company.
 	 *
@@ -575,20 +565,6 @@ public class CPDefinitionOptionRelLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<CPDefinitionOptionRel>
-		getCPOptionCPDefinitionOptionRels(long cpOptionId) {
-
-		return _cpDefinitionOptionRelLocalService.
-			getCPOptionCPDefinitionOptionRels(cpOptionId);
-	}
-
-	@Override
-	public int getCPOptionCPDefinitionOptionRelsCount(long cpOptionId) {
-		return _cpDefinitionOptionRelLocalService.
-			getCPOptionCPDefinitionOptionRelsCount(cpOptionId);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
 		getExportActionableDynamicQuery(
 			com.liferay.exportimport.kernel.lar.PortletDataContext
@@ -639,15 +615,6 @@ public class CPDefinitionOptionRelLocalServiceWrapper
 
 		return _cpDefinitionOptionRelLocalService.getPersistedModel(
 			primaryKeyObj);
-	}
-
-	@Override
-	public boolean hasCPDefinitionPriceContributorCPDefinitionOptionRels(
-		long cpDefinitionId) {
-
-		return _cpDefinitionOptionRelLocalService.
-			hasCPDefinitionPriceContributorCPDefinitionOptionRels(
-				cpDefinitionId);
 	}
 
 	@Override
@@ -798,4 +765,4 @@ public class CPDefinitionOptionRelLocalServiceWrapper
 		_cpDefinitionOptionRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:353160595
+// LIFERAY-SERVICE-BUILDER-HASH:-1945402371

@@ -66,7 +66,7 @@ SearchEngineDisplayContext searchEngineDisplayContext = (SearchEngineDisplayCont
 
 								<div class="autofit-col autofit-col-expand">
 									<div class="autofit-section">
-										<strong><liferay-ui:message key="warning" /></strong>: <liferay-ui:message key="compatibility-with-elasticsearch-7-deprecation-warning" />
+										<strong><liferay-ui:message key="warning" /></strong>: <liferay-ui:message key='<%= StringUtil.startsWith(searchEngineDisplayContext.getClientVersionString(), "9.") ? "compatibility-with-elasticsearch-8-deprecation-warning" : "compatibility-with-elasticsearch-7-deprecation-warning" %>' />
 
 										<liferay-learn:message
 											key="elasticsearch-end-of-life"
@@ -276,7 +276,7 @@ SearchEngineDisplayContext searchEngineDisplayContext = (SearchEngineDisplayCont
 												<liferay-ui:search-container-row
 													className="com.liferay.portal.search.engine.NodeInformation"
 													escapedModel="<%= true %>"
-													keyProperty="name"
+													keyPropertyName="name"
 													modelVar="nodeInformation"
 												>
 													<liferay-ui:search-container-column-text

@@ -6,15 +6,18 @@
 package com.liferay.commerce.service.impl;
 
 import com.liferay.commerce.constants.CommerceActionKeys;
+import com.liferay.commerce.exception.NoSuchShipmentException;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceShipment;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CommerceChannelService;
 import com.liferay.commerce.service.base.CommerceShipmentServiceBaseImpl;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -112,6 +115,24 @@ public class CommerceShipmentServiceImpl
 	}
 
 	@Override
+	public CommerceShipment getCommerceShipment(
+			long groupId, long commerceShipmentId)
+		throws PortalException {
+
+		CommerceShipment commerceShipment = getCommerceShipment(
+			commerceShipmentId);
+
+		if (commerceShipment.getGroupId() != groupId) {
+			throw new NoSuchShipmentException(
+				StringBundler.concat(
+					"No commerce shipment exists with the primary key ",
+					commerceShipmentId, " and group ID ", groupId));
+		}
+
+		return commerceShipment;
+	}
+
+	@Override
 	public List<CommerceShipment> getCommerceShipments(
 			long companyId, int status, int start, int end,
 			OrderByComparator<CommerceShipment> orderByComparator)
@@ -186,6 +207,12 @@ public class CommerceShipmentServiceImpl
 
 		_checkPortletResourcePermission(
 			CommerceActionKeys.VIEW_COMMERCE_SHIPMENTS);
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (companyId != permissionChecker.getCompanyId()) {
+			return Collections.emptyList();
+		}
 
 		return commerceShipmentLocalService.getCommerceShipments(
 			companyId, groupIds, commerceAccountIds, keywords, shipmentStatuses,
@@ -275,6 +302,12 @@ public class CommerceShipmentServiceImpl
 
 		_checkPortletResourcePermission(
 			CommerceActionKeys.VIEW_COMMERCE_SHIPMENTS);
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (companyId != permissionChecker.getCompanyId()) {
+			return 0;
+		}
 
 		return commerceShipmentLocalService.getCommerceShipmentsCount(
 			companyId, groupIds, commerceAccountIds, keywords, shipmentStatuses,

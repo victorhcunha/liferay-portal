@@ -162,7 +162,7 @@ public class LocalizationImplTest {
 		@SuppressWarnings("unchecked")
 		Map<String, String> fieldMap1 = (Map<String, String>)field.get(object1);
 
-		Object object2 = method.invoke(null, new Locale("es"));
+		Object object2 = method.invoke(null, Locale.of("es"));
 
 		@SuppressWarnings("unchecked")
 		Map<String, String> fieldMap2 = (Map<String, String>)field.get(object2);
@@ -195,8 +195,9 @@ public class LocalizationImplTest {
 		Map<Locale, String> map = LocalizationUtil.getMap(
 			new LocalizedValuesMap("defaultValue"));
 
-		Assert.assertEquals(map.toString(), 1, map.size());
 		Assert.assertEquals("defaultValue", map.get(LocaleUtil.getDefault()));
+
+		Assert.assertEquals(map.toString(), 1, map.size());
 	}
 
 	@Test
@@ -213,9 +214,10 @@ public class LocalizationImplTest {
 
 		Map<Locale, String> map = LocalizationUtil.getMap(localizedValuesMap);
 
-		Assert.assertEquals(map.toString(), locales.size(), map.size());
 		Assert.assertEquals(_GERMAN_HELLO, map.get(LocaleUtil.GERMANY));
 		Assert.assertEquals(_ENGLISH_HELLO, map.get(LocaleUtil.US));
+
+		Assert.assertEquals(map.toString(), locales.size(), map.size());
 	}
 
 	@Test

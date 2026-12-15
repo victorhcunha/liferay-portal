@@ -27,6 +27,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.db.partition.db.DBPartitionDB;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.events.StartupHelperUtil;
+import com.liferay.portal.image.ImageToolUtil;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskThreadLocal;
 import com.liferay.portal.kernel.dao.db.DB;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
@@ -50,6 +51,7 @@ import com.liferay.portal.kernel.model.BaseModelListener;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
+import com.liferay.portal.kernel.model.LayoutPrototype;
 import com.liferay.portal.kernel.model.LayoutSetPrototype;
 import com.liferay.portal.kernel.model.ModelListener;
 import com.liferay.portal.kernel.model.Organization;
@@ -74,7 +76,6 @@ import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.PasswordPolicyLocalService;
 import com.liferay.portal.kernel.service.PortalPreferenceValueLocalService;
 import com.liferay.portal.kernel.service.PortalPreferencesLocalService;
-import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.SystemEventLocalService;
@@ -82,6 +83,7 @@ import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.VirtualHostLocalService;
+import com.liferay.portal.kernel.service.persistence.PortletUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.randomizerbumpers.NumericStringRandomizerBumper;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -117,6 +119,8 @@ import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.sites.kernel.util.Sites;
 
 import jakarta.portlet.Portlet;
+
+import java.awt.image.BufferedImage;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -770,14 +774,13 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesLayoutPrototypes() throws Exception {
+		List<LayoutPrototype> layoutPrototypes =
+			_layoutPrototypeLocalService.search(
+				_deletedCompany.getCompanyId(), null, QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null);
+
 		Assert.assertEquals(
-			0,
-			_layoutPrototypeLocalService.searchCount(
-				_deletedCompany.getCompanyId(), true));
-		Assert.assertEquals(
-			0,
-			_layoutPrototypeLocalService.searchCount(
-				_deletedCompany.getCompanyId(), false));
+			layoutPrototypes.toString(), 0, layoutPrototypes.size());
 	}
 
 	@Test
@@ -792,11 +795,12 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesOrganizations() throws Exception {
-		Assert.assertEquals(
-			0,
-			_organizationLocalService.getOrganizationsCount(
+		List<Organization> organizations =
+			_organizationLocalService.getOrganizations(
 				_deletedCompany.getCompanyId(),
-				OrganizationConstants.DEFAULT_PARENT_ORGANIZATION_ID));
+				OrganizationConstants.DEFAULT_PARENT_ORGANIZATION_ID);
+
+		Assert.assertEquals(organizations.toString(), 0, organizations.size());
 	}
 
 	@Test
@@ -848,7 +852,7 @@ public class CompanyLocalServiceTest {
 			() -> {
 				Assert.assertEquals(
 					0,
-					_portletLocalService.getPortletsCount(
+					PortletUtil.countByCompanyId(
 						_deletedCompany.getCompanyId()));
 
 				return null;
@@ -876,11 +880,9 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesUsers() throws Exception {
-		List<User> users = _userLocalService.getCompanyUsers(
-			_deletedCompany.getCompanyId(), QueryUtil.ALL_POS,
-			QueryUtil.ALL_POS);
-
-		Assert.assertEquals(users.toString(), 0, users.size());
+		Assert.assertEquals(
+			0,
+			UserTestUtil.getCompanyUsersCount(_deletedCompany.getCompanyId()));
 	}
 
 	@Test(expected = NoSuchVirtualHostException.class)
@@ -892,6 +894,27 @@ public class CompanyLocalServiceTest {
 	public void testDeleteDefaultCompany() throws Exception {
 		_companyLocalService.deleteCompany(
 			PortalInstancePool.getDefaultCompanyId());
+	}
+
+	@Test
+	public void testDeleteLogo() throws Exception {
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					_company.getCompanyId())) {
+
+			_companyLocalService.updateLogo(
+				_company.getCompanyId(),
+				ImageToolUtil.getBytes(
+					new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB),
+					"png"));
+
+			_companyLocalService.deleteLogo(_company.getCompanyId());
+
+			Company company = _companyLocalService.getCompany(
+				_company.getCompanyId());
+
+			Assert.assertEquals(0, company.getLogoId());
+		}
 	}
 
 	@Test
@@ -1238,7 +1261,7 @@ public class CompanyLocalServiceTest {
 		finally {
 			_resetCompanyLocales(_company.getCompanyId());
 
-			GroupTestUtil.deleteGroup(group);
+			GroupTestUtil.deleteGroupAndSystemEvent(group);
 
 			safeCloseable.close();
 		}
@@ -1684,7 +1707,7 @@ public class CompanyLocalServiceTest {
 					_company.getType(), _company.getSize());
 
 				if (group != null) {
-					GroupTestUtil.deleteGroup(group);
+					GroupTestUtil.deleteGroupAndSystemEvent(group);
 				}
 			}
 		}
@@ -1835,7 +1858,7 @@ public class CompanyLocalServiceTest {
 					new String[] {hostname}, true);
 			}
 			finally {
-				_groupLocalService.deleteGroup(group);
+				GroupTestUtil.deleteGroupAndSystemEvent(group);
 			}
 		}
 	}
@@ -1932,9 +1955,6 @@ public class CompanyLocalServiceTest {
 
 	@Inject
 	private PortalPreferencesLocalService _portalPreferencesLocalService;
-
-	@Inject
-	private PortletLocalService _portletLocalService;
 
 	@Inject
 	private PrefsProps _prefsProps;

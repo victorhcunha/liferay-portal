@@ -40,6 +40,9 @@ const COMMENTS_AND_RATINGS_SUBTITLES: Record<ExportImportProcess, string> = {
 	publish: Liferay.Language.get(
 		'for-each-of-the-selected-content-types,-publish-their'
 	),
+	sync: Liferay.Language.get(
+		'for-each-of-the-selected-content-types,-sync-their'
+	),
 };
 
 export type SectionSelection = Record<string, PortletDataHandlerSelection>;
@@ -106,10 +109,12 @@ export default function ContentSection({
 			)
 	);
 
-	const anySelected = portletDataHandlerBooleans.some(
-		(portletDataHandlerBoolean) =>
-			sectionSelection[portletDataHandlerBoolean.name] !== undefined
-	);
+	const isAnySelected = (sectionSelection: SectionSelection | undefined) =>
+		portletDataHandlerBooleans.some(
+			({name}) => sectionSelection?.[name] !== undefined
+		);
+
+	const anySelected = isAnySelected(sectionSelection);
 
 	const sectionFooters = [
 		{
@@ -189,15 +194,19 @@ export default function ContentSection({
 					<PortletDataControl
 						compact={compact}
 						key={portletDataHandlerBoolean.name}
-						onChange={(portletDataHandlerSelection) =>
+						onChange={(portletDataHandlerSelection) => {
+							const nextSectionSelection = updateSelection(
+								sectionSelection,
+								portletDataHandlerBoolean.name,
+								portletDataHandlerSelection
+							);
+
 							onChange(
-								updateSelection(
-									sectionSelection,
-									portletDataHandlerBoolean.name,
-									portletDataHandlerSelection
-								)
-							)
-						}
+								isAnySelected(nextSectionSelection)
+									? nextSectionSelection
+									: undefined
+							);
+						}}
 						pageTreeModalConfiguration={pageTreeModalConfiguration}
 						portletDataHandlerControl={portletDataHandlerBoolean}
 						portletDataHandlerSelection={

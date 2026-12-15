@@ -9,7 +9,7 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.portal.dao.orm.hibernate.VerifySessionFactoryWrapper;
 import com.liferay.portal.kernel.dao.orm.Session;
 import com.liferay.portal.kernel.dao.orm.SessionFactory;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionConfig;
@@ -46,7 +46,8 @@ public class TransactionTestUtilTest {
 
 	@Test
 	public void testInvoke() throws Throwable {
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			TransactionTestUtilTest.class);
 
 		Collection<ServiceReference<SessionFactory>> serviceReferences =
 			bundleContext.getServiceReferences(
@@ -85,14 +86,83 @@ public class TransactionTestUtilTest {
 			TransactionInvokerUtil.invoke(
 				_transactionConfig, () -> _openSession(sessionFactory));
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
 				"Failed session factory verification", logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 		finally {
+			bundleContext.ungetService(serviceReference);
+		}
+	}
+
+	@Test
+	public void testInvokeUnsafeFunction() throws Exception {
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			TransactionTestUtilTest.class);
+
+		Collection<ServiceReference<SessionFactory>> serviceReferences =
+			bundleContext.getServiceReferences(
+				SessionFactory.class,
+				"(origin.bundle.symbolic.name=com.liferay.portal.language." +
+					"override.service)");
+
+		Assert.assertEquals(
+			serviceReferences.toString(), 1, serviceReferences.size());
+
+		Iterator<ServiceReference<SessionFactory>> iterator =
+			serviceReferences.iterator();
+
+		ServiceReference<SessionFactory> serviceReference = iterator.next();
+
+		SessionFactory sessionFactory = bundleContext.getService(
+			serviceReference);
+
+		ServiceReference<?> ploEntryPersistenceServiceReference =
+			bundleContext.getServiceReference(
+				"com.liferay.portal.language.override.service.persistence." +
+					"PLOEntryPersistence");
+
+		Object ploEntryPersistence = bundleContext.getService(
+			ploEntryPersistenceServiceReference);
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				VerifySessionFactoryWrapper.class.getName(),
+				LoggerTestUtil.ERROR)) {
+
+			Assert.assertSame(
+				ploEntryPersistence,
+				TransactionTestUtil.invoke(
+					ploEntryPersistence,
+					curPLOEntryPersistence -> {
+						_openSession(sessionFactory);
+
+						return curPLOEntryPersistence;
+					}));
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			Assert.assertEquals(logEntries.toString(), 0, logEntries.size());
+
+			Error error1 = new Error();
+
+			try {
+				TransactionTestUtil.invoke(
+					ploEntryPersistence,
+					curPLOEntryPersistence -> {
+						throw error1;
+					});
+
+				Assert.fail();
+			}
+			catch (Error error2) {
+				Assert.assertSame(error1, error2);
+			}
+		}
+		finally {
+			bundleContext.ungetService(ploEntryPersistenceServiceReference);
 			bundleContext.ungetService(serviceReference);
 		}
 	}

@@ -48,6 +48,69 @@ function createDocument(
 }
 
 test(
+	'Can view a category name as text in the select restore folder dialog',
+	{tag: '@LPD-119847'},
+	async ({apiHelpers, page, site}) => {
+		const categoryName = `Category ${getRandomString()}`;
+		const randomString = getRandomString();
+
+		const targetCategoryName = `<b>${randomString}</b>`;
+		const threadName = `Thread ${getRandomString()}`;
+
+		await test.step('Move a category with a thread to the recycle bin', async () => {
+			const messageBoardSection =
+				await apiHelpers.headlessDelivery.postSiteMessageBoardSection({
+					siteId: site.id,
+					title: categoryName,
+				});
+
+			await apiHelpers.headlessDelivery.postMessageBoardSectionMessageBoardThread(
+				{
+					articleBody: getRandomString(),
+					headline: threadName,
+					messageBoardSectionId: messageBoardSection.id,
+				}
+			);
+
+			await apiHelpers.jsonWebServicesMBApiHelper.moveCategoryToTrash(
+				messageBoardSection.id
+			);
+
+			await apiHelpers.headlessDelivery.postSiteMessageBoardSection({
+				siteId: site.id,
+				title: targetCategoryName,
+			});
+		});
+
+		await test.step('Ensure the category name is shown as text in the select restore folder dialog', async () => {
+			const recycleBinPage = new RecycleBinPage(page);
+
+			await recycleBinPage.goto(site.friendlyUrlPath);
+
+			const selectRestoreFolder =
+				await recycleBinPage.openSelectRestoreFolder(
+					categoryName,
+					threadName
+				);
+
+			await selectRestoreFolder
+				.getByRole('link', {name: targetCategoryName})
+				.click();
+
+			await expect(
+				selectRestoreFolder.getByText(
+					`No folders were found in ${targetCategoryName}.`
+				)
+			).toBeVisible();
+
+			await expect(
+				selectRestoreFolder.locator('b', {hasText: randomString})
+			).toHaveCount(0);
+		});
+	}
+);
+
+test(
 	'Cannot view trash entry from another site in current site recycle bin',
 	{tag: '@LPD-79076'},
 	async ({apiHelpers, blogsPage, page}) => {
@@ -996,5 +1059,43 @@ test(
 				await expect(tooltip).toBeVisible({timeout: 2000});
 			}).toPass();
 		}
+	}
+);
+
+test(
+	'Can preview a PDF document from the recycle bin',
+	{tag: '@LPS-146237'},
+	async ({apiHelpers, page, site}) => {
+		const title = `${getRandomString()}.pdf`;
+
+		await createDocument(apiHelpers, site.id, title);
+
+		const documentLibraryPage = new DocumentLibraryPage(page);
+
+		await documentLibraryPage.goto(site.friendlyUrlPath);
+
+		await documentLibraryPage.moveToRecycleBin(title);
+
+		const recycleBinPage = new RecycleBinPage(page);
+
+		await recycleBinPage.goto(site.friendlyUrlPath);
+
+		await recycleBinPage.viewEntry(title);
+
+		await page.getByRole('link', {name: 'Go to Recycle Bin'}).waitFor();
+
+		const previewImage = page.locator('.preview-file-container img');
+
+		await expect(async () => {
+			await page.reload();
+
+			await expect(previewImage).toBeVisible();
+
+			expect(
+				await previewImage.evaluate(
+					(image: HTMLImageElement) => image.naturalWidth
+				)
+			).toBeGreaterThan(0);
+		}).toPass();
 	}
 );

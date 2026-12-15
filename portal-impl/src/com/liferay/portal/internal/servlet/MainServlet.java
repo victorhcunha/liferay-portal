@@ -6,6 +6,7 @@
 package com.liferay.portal.internal.servlet;
 
 import com.liferay.petra.io.StreamUtil;
+import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.db.index.IndexUpdaterUtil;
@@ -43,6 +44,7 @@ import com.liferay.portal.kernel.plugin.PluginPackage;
 import com.liferay.portal.kernel.portlet.PortletConfigFactoryUtil;
 import com.liferay.portal.kernel.portlet.PortletInstanceFactoryUtil;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.fips.FIPSApplicationStateMachineUtil;
 import com.liferay.portal.kernel.security.fips.FIPSModeValidator;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -368,6 +370,16 @@ public class MainServlet extends HttpServlet {
 			_log.error(exception);
 		}
 
+		if (PropsValues.FIPS_ENABLED) {
+			try {
+				FIPSModeValidator.validateKeyEncryptionKeys();
+			}
+			catch (Exception exception) {
+				FIPSApplicationStateMachineUtil.error(
+					"Key encryption key check", exception);
+			}
+		}
+
 		if (_log.isDebugEnabled()) {
 			_log.debug("Initialize resource actions");
 		}
@@ -675,7 +687,7 @@ public class MainServlet extends HttpServlet {
 		PropsValues.SESSION_TIMEOUT = timeout;
 	}
 
-	private void _destroyCompanies() throws Exception {
+	private void _destroyCompanies() {
 		CompanyLocalServiceUtil.forEachCompanyId(
 			companyId -> _destroyCompany(companyId));
 	}
@@ -696,7 +708,7 @@ public class MainServlet extends HttpServlet {
 		}
 	}
 
-	private void _destroyPortlets(List<Portlet> portlets) throws Exception {
+	private void _destroyPortlets(List<Portlet> portlets) {
 		for (Portlet portlet : portlets) {
 			PortletInstanceFactoryUtil.destroy(portlet);
 
@@ -897,7 +909,7 @@ public class MainServlet extends HttpServlet {
 						(Class<? extends Action>)classLoader.loadClass(
 							actionElement.attributeValue("type"));
 
-					action = clazz.newInstance();
+					action = ReflectionUtil.newInstance(clazz);
 				}
 
 				ActionMapping actionMapping = new ActionMapping(

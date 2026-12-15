@@ -123,26 +123,6 @@ public class CommerceDiscountAccountRelLocalServiceImpl
 		}
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public void deleteCommerceDiscountAccountRelsBycommerceAccountId(
-		long commerceAccountId) {
-
-		commerceDiscountAccountRelPersistence.removeByCommerceAccountId(
-			commerceAccountId);
-	}
-
-	@Override
-	public CommerceDiscountAccountRel fetchCommerceDiscountAccountRel(
-		long commerceAccountId, long commerceDiscountId) {
-
-		return commerceDiscountAccountRelPersistence.fetchByCAI_CDI(
-			commerceAccountId, commerceDiscountId);
-	}
-
 	@Override
 	public List<CommerceDiscountAccountRel> getCommerceDiscountAccountRels(
 		long commerceDiscountId, int start, int end,
@@ -150,12 +130,6 @@ public class CommerceDiscountAccountRelLocalServiceImpl
 
 		return commerceDiscountAccountRelPersistence.findByCommerceDiscountId(
 			commerceDiscountId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCommerceDiscountAccountRelsCount(long commerceDiscountId) {
-		return commerceDiscountAccountRelPersistence.countByCommerceDiscountId(
-			commerceDiscountId);
 	}
 
 	private void _reindexCommerceDiscount(long commerceDiscountId)

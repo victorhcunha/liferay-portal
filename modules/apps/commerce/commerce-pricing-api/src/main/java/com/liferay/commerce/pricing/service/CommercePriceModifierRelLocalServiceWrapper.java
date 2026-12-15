@@ -137,14 +137,6 @@ public class CommercePriceModifierRelLocalServiceWrapper
 			commercePriceModifierId);
 	}
 
-	@Override
-	public void deleteCommercePriceModifierRels(String className, long classPK)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_commercePriceModifierRelLocalService.deleteCommercePriceModifierRels(
-			className, classPK);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -270,15 +262,6 @@ public class CommercePriceModifierRelLocalServiceWrapper
 	}
 
 	@Override
-	public CommercePriceModifierRel fetchCommercePriceModifierRel(
-		long commercePriceModifierId, String className, long classPK) {
-
-		return _commercePriceModifierRelLocalService.
-			fetchCommercePriceModifierRel(
-				commercePriceModifierId, className, classPK);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
@@ -336,19 +319,6 @@ public class CommercePriceModifierRelLocalServiceWrapper
 			getCommercePriceModifierRels(commercePriceModifierId, className);
 	}
 
-	@Override
-	public java.util.List<CommercePriceModifierRel>
-		getCommercePriceModifierRels(
-			long commercePriceModifierId, String className, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<CommercePriceModifierRel> orderByComparator) {
-
-		return _commercePriceModifierRelLocalService.
-			getCommercePriceModifierRels(
-				commercePriceModifierId, className, start, end,
-				orderByComparator);
-	}
-
 	/**
 	 * Returns the number of commerce price modifier rels.
 	 *
@@ -358,23 +328,6 @@ public class CommercePriceModifierRelLocalServiceWrapper
 	public int getCommercePriceModifierRelsCount() {
 		return _commercePriceModifierRelLocalService.
 			getCommercePriceModifierRelsCount();
-	}
-
-	@Override
-	public int getCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String className) {
-
-		return _commercePriceModifierRelLocalService.
-			getCommercePriceModifierRelsCount(
-				commercePriceModifierId, className);
-	}
-
-	@Override
-	public java.util.List<CommercePriceModifierRel>
-		getCommercePriceModifiersRels(String className, long classPK) {
-
-		return _commercePriceModifierRelLocalService.
-			getCommercePriceModifiersRels(className, classPK);
 	}
 
 	@Override
@@ -468,4 +421,4 @@ public class CommercePriceModifierRelLocalServiceWrapper
 		_commercePriceModifierRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:2435058
+// LIFERAY-SERVICE-BUILDER-HASH:-1121860670

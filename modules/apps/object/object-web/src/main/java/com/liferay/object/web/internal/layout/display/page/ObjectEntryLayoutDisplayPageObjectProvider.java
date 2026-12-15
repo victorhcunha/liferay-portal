@@ -139,7 +139,7 @@ public class ObjectEntryLayoutDisplayPageObjectProvider
 				layoutDisplayPageObjectProviders = new ArrayList<>();
 
 			List<ObjectEntry> objectEntries =
-				_objectEntryLocalService.getOneToManyObjectEntries(
+				_objectEntryLocalService.getRelatedObjectEntries(
 					getGroupId(), objectRelationship.getObjectRelationshipId(),
 					null, _objectEntry.isApproved(),
 					_objectEntry.getObjectEntryId(), true, null,
@@ -213,6 +213,6 @@ public class ObjectEntryLayoutDisplayPageObjectProvider
 	private final ObjectEntryLocalService _objectEntryLocalService;
 	private final ObjectRelationshipLocalService
 		_objectRelationshipLocalService;
-	private String _parentExternalReferenceCode;
+	private final String _parentExternalReferenceCode;
 
 }

@@ -106,7 +106,6 @@ public class PortalRequestProcessor {
 		_publicPaths.add(_PATH_PORTAL_API_JSONWS);
 		_publicPaths.add(_PATH_PORTAL_J_LOGIN);
 		_publicPaths.add(_PATH_PORTAL_LAYOUT);
-		_publicPaths.add(_PATH_PORTAL_LICENSE);
 		_publicPaths.add(_PATH_PORTAL_LOGIN);
 		_publicPaths.add(_PATH_PORTAL_RENDER_PORTLET);
 		_publicPaths.add(_PATH_PORTAL_TCK);
@@ -347,7 +346,7 @@ public class PortalRequestProcessor {
 	private void _internalModuleRelativeForward(
 			String uri, HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		Definition definition = _definitions.get(uri);
 
@@ -377,7 +376,7 @@ public class PortalRequestProcessor {
 	private boolean _isPublicPath(String path) {
 		if ((path != null) &&
 			(_publicPaths.contains(path) || path.startsWith(_PATH_COMMON) ||
-			 AuthPublicPathRegistry.contains(path))) {
+			 AuthPublicPathRegistry.hasPath(path))) {
 
 			return true;
 		}
@@ -426,7 +425,7 @@ public class PortalRequestProcessor {
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse,
 			ActionMapping actionMapping)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		String forward = actionMapping.getForward();
 
@@ -576,7 +575,7 @@ public class PortalRequestProcessor {
 		// Setup wizard
 
 		if (PropsValues.SETUP_WIZARD_ENABLED) {
-			if (!path.equals(_PATH_PORTAL_LICENSE) &&
+			if (!ActivationPathRegistry.hasPath(path) &&
 				!path.equals(_PATH_PORTAL_STATUS)) {
 
 				return _PATH_PORTAL_SETUP_WIZARD;
@@ -711,7 +710,7 @@ public class PortalRequestProcessor {
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse,
 			ActionMapping actionMapping)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		String path = actionMapping.getPath();
 
@@ -844,8 +843,6 @@ public class PortalRequestProcessor {
 		"/portal/json_service";
 
 	private static final String _PATH_PORTAL_LAYOUT = "/portal/layout";
-
-	private static final String _PATH_PORTAL_LICENSE = "/portal/license";
 
 	private static final String _PATH_PORTAL_LOGIN = "/portal/login";
 

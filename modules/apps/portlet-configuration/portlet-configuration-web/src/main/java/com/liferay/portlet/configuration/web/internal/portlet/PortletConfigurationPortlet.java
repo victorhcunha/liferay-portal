@@ -49,6 +49,7 @@ import com.liferay.portal.kernel.service.ResourcePermissionService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.service.change.tracking.CTService;
+import com.liferay.portal.kernel.service.permission.GroupPermissionUtil;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.servlet.SessionMessages;
@@ -512,6 +513,10 @@ public class PortletConfigurationPortlet extends MVCPortlet {
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
+		GroupPermissionUtil.check(
+			themeDisplay.getPermissionChecker(), themeDisplay.getSiteGroupId(),
+			ActionKeys.MANAGE_ARCHIVED_SETUPS);
+
 		PortletItem portletItem = _portletItemLocalService.updatePortletItem(
 			themeDisplay.getUserId(), themeDisplay.getSiteGroupId(),
 			ParamUtil.getString(actionRequest, "name"),
@@ -670,7 +675,7 @@ public class PortletConfigurationPortlet extends MVCPortlet {
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext, (Class<CTService<?>>)(Class<?>)CTService.class, null,
+			bundleContext, CTService.class, null,
 			(serviceReference, emitter) -> {
 				CTService<?> ctService = bundleContext.getService(
 					serviceReference);

@@ -22,6 +22,8 @@ import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletURL;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
@@ -29,8 +31,10 @@ import jakarta.portlet.ActionRequest;
 import jakarta.portlet.PortletRequest;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.After;
@@ -98,10 +102,6 @@ public class MasterPageDesignLibraryResourceTypeContributorTest {
 					getCreationItems(
 						_httpServletRequest, _depotEntry, _BACK_URL);
 
-		Assert.assertEquals(
-			designLibraryResourceCreationItems.toString(), 1,
-			designLibraryResourceCreationItems.size());
-
 		DesignLibraryResourceCreationItem designLibraryResourceCreationItem =
 			designLibraryResourceCreationItems.get(0);
 
@@ -123,6 +123,10 @@ public class MasterPageDesignLibraryResourceTypeContributorTest {
 		Assert.assertEquals(_NAMESPACE, moduleProps.get("namespace"));
 
 		Assert.assertEquals(
+			designLibraryResourceCreationItems.toString(), 1,
+			designLibraryResourceCreationItems.size());
+
+		Assert.assertEquals(
 			"/layout_page_template_admin/add_master_layout",
 			_addLiferayPortletURL.getParameter(ActionRequest.ACTION_NAME));
 		Assert.assertEquals(
@@ -130,7 +134,27 @@ public class MasterPageDesignLibraryResourceTypeContributorTest {
 	}
 
 	@Test
-	@TestInfo("LPD-108812")
+	@TestInfo("LPD-119210")
+	public void testGetDeleteErrorMessages() {
+		_languageUtilMockedStatic.when(
+			() -> LanguageUtil.get(
+				Mockito.any(Locale.class), Mockito.anyString())
+		).thenAnswer(
+			invocation -> invocation.getArgument(1)
+		);
+
+		Assert.assertEquals(
+			HashMapBuilder.put(
+				HttpServletResponse.SC_CONFLICT,
+				"you-cannot-delete-master-pages-that-are-used-by-a-page,-a-" +
+					"page-template,-or-a-display-page-template"
+			).build(),
+			_masterPageDesignLibraryResourceTypeContributor.
+				getDeleteErrorMessages(LocaleUtil.US));
+	}
+
+	@Test
+	@TestInfo({"LPD-108812", "LPD-108816"})
 	public void testGetFDSActionDropdownItems() throws Exception {
 		_setUpRenderLiferayPortletURLs();
 
@@ -144,22 +168,39 @@ public class MasterPageDesignLibraryResourceTypeContributorTest {
 			String.valueOf(_editLiferayPortletURL), "pencil", "edit", "edit",
 			null, "get", "link");
 		_assertFDSActionDropdownItem(
-			fdsActionDropdownItems.get(1), "{actions.markAsDefault.href}",
+			fdsActionDropdownItems.get(1), null, null, "rename", "rename", null,
+			"update", null);
+		_assertFDSActionDropdownItem(
+			fdsActionDropdownItems.get(2), "{actions.markAsDefault.href}",
 			"star", "markAsDefault", "mark-as-default", "post", "markAsDefault",
 			"async");
 		_assertFDSActionDropdownItem(
-			fdsActionDropdownItems.get(2), "{actions.unmarkAsDefault.href}",
+			fdsActionDropdownItems.get(3), "{actions.unmarkAsDefault.href}",
 			"star-o", "unmarkAsDefault", "unmark-as-default", "post",
 			"unmarkAsDefault", "async");
-		_assertCopyMenuFDSActionDropdownItem(fdsActionDropdownItems.get(3));
+		_assertCopyMenuFDSActionDropdownItem(fdsActionDropdownItems.get(4));
 		_assertFDSActionDropdownItem(
-			fdsActionDropdownItems.get(4),
+			fdsActionDropdownItems.get(5),
 			String.valueOf(_permissionsLiferayPortletURL), "password-policies",
 			"permissions", "permissions", null, "permissions",
 			"modal-permissions");
-		_assertFDSActionDropdownItem(
-			fdsActionDropdownItems.get(5), "{actions.delete.href}", "trash",
-			"delete", "delete", "delete", "delete", "async");
+
+		FDSActionDropdownItem renameFDSActionDropdownItem =
+			fdsActionDropdownItems.get(1);
+
+		Map<String, Object> data =
+			(Map<String, Object>)renameFDSActionDropdownItem.get("data");
+
+		Assert.assertEquals(
+			"{RenameLayoutPageTemplateEntryDesignLibraryModalContent} from " +
+				"layout-page-template-admin-web",
+			data.get("module"));
+
+		Map<String, Object> moduleProps = (Map<String, Object>)data.get(
+			"moduleProps");
+
+		Assert.assertEquals("rename-master-page", moduleProps.get("title"));
+
 		Assert.assertEquals(
 			fdsActionDropdownItems.toString(), 6,
 			fdsActionDropdownItems.size());

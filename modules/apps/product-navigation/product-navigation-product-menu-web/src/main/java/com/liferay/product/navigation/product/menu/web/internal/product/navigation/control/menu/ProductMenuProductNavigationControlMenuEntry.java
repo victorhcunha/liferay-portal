@@ -9,6 +9,7 @@ import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.content.security.policy.ContentSecurityPolicyNonceProviderUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.portlet.LiferayWindowState;
 import com.liferay.portal.kernel.portlet.PortletURLFactoryUtil;
@@ -87,11 +88,12 @@ public class ProductMenuProductNavigationControlMenuEntry
 			openIconTag.setCssClass("icon-monospaced icon-product-menu-open");
 			openIconTag.setImage("product-menu-open");
 
-			String productMenuState = SessionClicks.get(
-				httpServletRequest,
-				"com.liferay.product.navigation.product.menu." +
-					"web_productMenuState",
+			String sidebarState = SessionClicks.get(
+				httpServletRequest, "com.liferay.application.list_sidebarState",
 				"closed");
+
+			boolean open = Objects.equals(sidebarState, "open");
+
 			ThemeDisplay themeDisplay =
 				(ThemeDisplay)httpServletRequest.getAttribute(
 					WebKeys.THEME_DISPLAY);
@@ -111,7 +113,7 @@ public class ProductMenuProductNavigationControlMenuEntry
 					).put(
 						"cssClass",
 						() -> {
-							if (Objects.equals(productMenuState, "open")) {
+							if (open) {
 								return "active";
 							}
 
@@ -149,7 +151,7 @@ public class ProductMenuProductNavigationControlMenuEntry
 					).put(
 						"isOpen",
 						() -> {
-							if (Objects.equals(productMenuState, "open")) {
+							if (open) {
 								return StringPool.TRUE;
 							}
 
@@ -176,7 +178,7 @@ public class ProductMenuProductNavigationControlMenuEntry
 					).put(
 						"title",
 						() -> {
-							if (Objects.equals(productMenuState, "open")) {
+							if (open) {
 								return HtmlUtil.escape(
 									_language.get(
 										httpServletRequest,
@@ -199,6 +201,12 @@ public class ProductMenuProductNavigationControlMenuEntry
 	@Override
 	public boolean isShow(HttpServletRequest httpServletRequest)
 		throws PortalException {
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				_portal.getCompanyId(httpServletRequest), "LPD-88120")) {
+
+			return false;
+		}
 
 		return _productNavigationProductMenuHelper.isShowProductMenu(
 			httpServletRequest);

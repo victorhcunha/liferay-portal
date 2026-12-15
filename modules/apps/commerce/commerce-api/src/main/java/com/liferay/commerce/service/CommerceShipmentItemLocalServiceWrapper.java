@@ -420,18 +420,6 @@ public class CommerceShipmentItemLocalServiceWrapper
 			start, end);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public java.util.List<com.liferay.commerce.model.CommerceShipmentItem>
-		getCommerceShipmentItems(long commerceOrderItemId) {
-
-		return _commerceShipmentItemLocalService.getCommerceShipmentItems(
-			commerceOrderItemId);
-	}
-
 	@Override
 	public java.util.List<com.liferay.commerce.model.CommerceShipmentItem>
 		getCommerceShipmentItems(
@@ -442,15 +430,6 @@ public class CommerceShipmentItemLocalServiceWrapper
 
 		return _commerceShipmentItemLocalService.getCommerceShipmentItems(
 			commerceShipmentId, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List<com.liferay.commerce.model.CommerceShipmentItem>
-		getCommerceShipmentItemsByCommerceOrderItemId(
-			long commerceOrderItemId) {
-
-		return _commerceShipmentItemLocalService.
-			getCommerceShipmentItemsByCommerceOrderItemId(commerceOrderItemId);
 	}
 
 	/**
@@ -510,15 +489,6 @@ public class CommerceShipmentItemLocalServiceWrapper
 	}
 
 	@Override
-	public int getCommerceShipmentItemsCountByCommerceOrderItemId(
-		long commerceOrderItemId) {
-
-		return _commerceShipmentItemLocalService.
-			getCommerceShipmentItemsCountByCommerceOrderItemId(
-				commerceOrderItemId);
-	}
-
-	@Override
 	public java.math.BigDecimal getCommerceShipmentOrderItemsQuantity(
 		long commerceShipmentId, long commerceOrderItemId) {
 
@@ -565,12 +535,6 @@ public class CommerceShipmentItemLocalServiceWrapper
 
 		return _commerceShipmentItemLocalService.getPersistedModel(
 			primaryKeyObj);
-	}
-
-	@Override
-	public int getValidCommerceShipmentItemsCount(long commerceShipmentId) {
-		return _commerceShipmentItemLocalService.
-			getValidCommerceShipmentItemsCount(commerceShipmentId);
 	}
 
 	/**
@@ -635,4 +599,4 @@ public class CommerceShipmentItemLocalServiceWrapper
 	private CommerceShipmentItemLocalService _commerceShipmentItemLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1766985420
+// LIFERAY-SERVICE-BUILDER-HASH:-2071807374

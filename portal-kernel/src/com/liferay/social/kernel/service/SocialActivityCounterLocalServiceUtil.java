@@ -388,46 +388,6 @@ public class SocialActivityCounterLocalServiceUtil {
 	}
 
 	/**
-	 * Returns the activity counter with the given name, owner, and end period
-	 * that belong to the given entity.
-	 *
-	 * @param groupId the primary key of the group
-	 * @param classNameId the primary key of the entity's class
-	 * @param classPK the primary key of the entity
-	 * @param name the counter name
-	 * @param ownerType the owner type
-	 * @param endPeriod the end period, <code>-1</code> for the latest one
-	 * @return the matching activity counter
-	 */
-	public static SocialActivityCounter fetchActivityCounterByEndPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int endPeriod) {
-
-		return getService().fetchActivityCounterByEndPeriod(
-			groupId, classNameId, classPK, name, ownerType, endPeriod);
-	}
-
-	/**
-	 * Returns the activity counter with the given name, owner, and start period
-	 * that belong to the given entity.
-	 *
-	 * @param groupId the primary key of the group
-	 * @param classNameId the primary key of the entity's class
-	 * @param classPK the primary key of the entity
-	 * @param name the counter name
-	 * @param ownerType the owner type
-	 * @param startPeriod the start period
-	 * @return the matching activity counter
-	 */
-	public static SocialActivityCounter fetchActivityCounterByStartPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int startPeriod) {
-
-		return getService().fetchActivityCounterByStartPeriod(
-			groupId, classNameId, classPK, name, ownerType, startPeriod);
-	}
-
-	/**
 	 * Returns the latest activity counter with the given name and owner that
 	 * belong to the given entity.
 	 *
@@ -524,24 +484,6 @@ public class SocialActivityCounterLocalServiceUtil {
 	}
 
 	/**
-	 * Increments the <code>user.achievements</code> counter for a user.
-	 *
-	 * <p>
-	 * This method should be used by an external achievement class when the
-	 * users unlocks an achievement.
-	 * </p>
-	 *
-	 * @param userId the primary key of the user
-	 * @param groupId the primary key of the group
-	 */
-	public static void incrementUserAchievementCounter(
-			long userId, long groupId)
-		throws PortalException {
-
-		getService().incrementUserAchievementCounter(userId, groupId);
-	}
-
-	/**
 	 * Updates the social activity counter in the database or adds it if it does not yet exist. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -568,4 +510,4 @@ public class SocialActivityCounterLocalServiceUtil {
 	private static volatile SocialActivityCounterLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1073936513
+// LIFERAY-SERVICE-BUILDER-HASH:384221171

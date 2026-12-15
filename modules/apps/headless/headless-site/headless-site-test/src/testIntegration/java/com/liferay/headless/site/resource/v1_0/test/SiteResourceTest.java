@@ -57,7 +57,6 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
@@ -117,9 +116,7 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 	public void tearDown() throws Exception {
 		super.tearDown();
 
-		Collections.reverse(_sites);
-
-		for (Site site : _sites) {
+		for (Site site : _sites.reversed()) {
 			Group group = _groupLocalService.fetchGroupByExternalReferenceCode(
 				site.getExternalReferenceCode(),
 				TestPropsValues.getCompanyId());
@@ -593,9 +590,9 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 
 		List<Site> items = (List<Site>)sitesPage.getItems();
 
-		Assert.assertEquals(items.toString(), 1, items.size());
-
 		assertEquals(postSite, items.get(0));
+
+		Assert.assertEquals(items.toString(), 1, items.size());
 	}
 
 	private void _testGetSitesPageWithoutAuthentication() throws Exception {
@@ -1308,7 +1305,7 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 
 		_userLocalService.addRoleUser(role.getRoleId(), user.getUserId());
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		zipWriter.addEntry(
 			"site-initializer/user-roles.json",
@@ -1379,6 +1376,15 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 		randomSite.setExternalReferenceCode(
 			postSite.getExternalReferenceCode());
 
+		Map<String, String> randomSiteTypeSettings =
+			randomSite.getTypeSettings();
+
+		randomSiteTypeSettings.put(
+			RandomTestUtil.randomString(),
+			StringBundler.concat(
+				RandomTestUtil.randomString(), "\ndefaultSiteRoleIds=",
+				RandomTestUtil.randomLong()));
+
 		siteResource.putSite(randomSite);
 
 		group = _groupLocalService.fetchGroupByExternalReferenceCode(
@@ -1386,9 +1392,7 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 			TestPropsValues.getCompanyId());
 
 		UnicodeProperties putSiteUnicodeProperties =
-			UnicodePropertiesBuilder.fastLoad(
-				group.getTypeSettings()
-			).build();
+			group.getTypeSettingsProperties();
 
 		Assert.assertEquals(
 			unicodeProperties.get(GooglePlacesWebKeys.GOOGLE_PLACES_API_KEY),
@@ -1403,9 +1407,6 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 		Assert.assertEquals(
 			unicodeProperties.get("googleMapsAPIKey"),
 			putSiteUnicodeProperties.get("googleMapsAPIKey"));
-
-		Map<String, String> randomSiteTypeSettings =
-			randomSite.getTypeSettings();
 
 		for (Map.Entry<String, String> randomSiteTypeSetting :
 				randomSiteTypeSettings.entrySet()) {
@@ -1499,9 +1500,6 @@ public class SiteResourceTest extends BaseSiteResourceTestCase {
 
 	@Inject
 	private UserLocalService _userLocalService;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 	private class TestSiteInitializer implements SiteInitializer {
 

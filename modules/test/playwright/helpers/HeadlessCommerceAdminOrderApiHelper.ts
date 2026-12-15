@@ -21,6 +21,7 @@ type TOrder = {
 	orderStatus?: string;
 	orderStatusInfo?: number;
 	orderTypeExternalReferenceCode?: string;
+	orderTypeId?: number;
 	paymentMethod?: string;
 	paymentStatus?: string;
 	paymentStatusInfo?: number;
@@ -38,7 +39,7 @@ type TOrderItem = {
 	productId?: number;
 	quantity: number;
 	skuId?: string;
-	unitOfMeasureKey?: number;
+	unitOfMeasureKey?: string;
 	unitPrice?: number;
 };
 

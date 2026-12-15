@@ -54,15 +54,15 @@ public class AssetListEntryAudienceEntryRelLocalServiceWrapper
 
 	@Override
 	public AssetListEntryAudienceEntryRel addAssetListEntryAudienceEntryRel(
-			long userId, long groupId, long assetListEntryId,
+			long userId, long groupId, boolean active, long assetListEntryId,
 			String audienceEntryERC, int priority, String typeSettings,
 			com.liferay.portal.kernel.service.ServiceContext serviceContext)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _assetListEntryAudienceEntryRelLocalService.
 			addAssetListEntryAudienceEntryRel(
-				userId, groupId, assetListEntryId, audienceEntryERC, priority,
-				typeSettings, serviceContext);
+				userId, groupId, active, assetListEntryId, audienceEntryERC,
+				priority, typeSettings, serviceContext);
 	}
 
 	@Override
@@ -404,6 +404,16 @@ public class AssetListEntryAudienceEntryRelLocalServiceWrapper
 			getAssetListEntryAudienceEntryRels(assetListEntryId, start, end);
 	}
 
+	@Override
+	public java.util.List<AssetListEntryAudienceEntryRel>
+		getAssetListEntryAudienceEntryRelsByAudienceEntryERC(
+			long companyId, String audienceEntryERC) {
+
+		return _assetListEntryAudienceEntryRelLocalService.
+			getAssetListEntryAudienceEntryRelsByAudienceEntryERC(
+				companyId, audienceEntryERC);
+	}
+
 	/**
 	 * Returns all the asset list entry audience entry rels matching the UUID and company.
 	 *
@@ -458,6 +468,15 @@ public class AssetListEntryAudienceEntryRelLocalServiceWrapper
 	public int getAssetListEntryAudienceEntryRelsCount(long assetListEntryId) {
 		return _assetListEntryAudienceEntryRelLocalService.
 			getAssetListEntryAudienceEntryRelsCount(assetListEntryId);
+	}
+
+	@Override
+	public int getAssetListEntryAudienceEntryRelsCountByAudienceEntryERC(
+		long companyId, String audienceEntryERC) {
+
+		return _assetListEntryAudienceEntryRelLocalService.
+			getAssetListEntryAudienceEntryRelsCountByAudienceEntryERC(
+				companyId, audienceEntryERC);
 	}
 
 	@Override
@@ -518,6 +537,16 @@ public class AssetListEntryAudienceEntryRelLocalServiceWrapper
 		return _assetListEntryAudienceEntryRelLocalService.
 			updateAssetListEntryAudienceEntryRel(
 				assetListEntryAudienceEntryRel);
+	}
+
+	@Override
+	public AssetListEntryAudienceEntryRel updateAssetListEntryAudienceEntryRel(
+			long assetListEntryId, String audienceEntryERC, boolean active)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _assetListEntryAudienceEntryRelLocalService.
+			updateAssetListEntryAudienceEntryRel(
+				assetListEntryId, audienceEntryERC, active);
 	}
 
 	@Override
@@ -583,4 +612,4 @@ public class AssetListEntryAudienceEntryRelLocalServiceWrapper
 		_assetListEntryAudienceEntryRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1769050348
+// LIFERAY-SERVICE-BUILDER-HASH:1512628587

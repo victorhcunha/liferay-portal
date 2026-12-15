@@ -129,6 +129,11 @@ spec:
                         {{- with .statefulset.volumeMounts }}
                         {{- toYaml . | nindent 22 }}
                         {{- end }}
+                        {{- $rootValues := .root.Values }}
+                        {{- if and (not .name) $rootValues.clientExtensions.delivery.enabled (not $rootValues.configmap.overrideDefaults) }}
+                        {{- $agentConfigurationFileName := "com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config" }}
+                        {{- toYaml (list (dict "mountPath" (printf "/opt/liferay/osgi/configs/%s" $agentConfigurationFileName) "name" "liferay-configmap" "subPath" $agentConfigurationFileName)) | nindent 22 }}
+                        {{- end }}
                         {{- range $k, $v := .statefulset.customVolumeMounts }}
                         {{- if and $v (gt (len $v) 0) }}
                         {{- toYaml $v | nindent 22 }}
@@ -209,14 +214,9 @@ spec:
         {{- toYaml . | nindent 8 }}
     {{- end }}
     {{- if or .statefulset.volumeClaimTemplates .statefulset.customVolumeClaimTemplates }}
-    {{- $defaultStorageClassName := .statefulset.persistence.defaultStorageClassName }}
     volumeClaimTemplates:
         {{- range .statefulset.volumeClaimTemplates }}
-        {{- $volumeClaimTemplate := . }}
-        {{- if and $defaultStorageClassName (not (hasKey .spec "storageClassName")) }}
-        {{- $volumeClaimTemplate = merge (deepCopy .) (dict "spec" (dict "storageClassName" $defaultStorageClassName)) }}
-        {{- end }}
-        {{- list $volumeClaimTemplate | toYaml | nindent 8 }}
+        {{- list . | toYaml | nindent 8 }}
         {{- end }}
         {{- range $k, $v := .statefulset.customVolumeClaimTemplates }}
         {{- toYaml $v | nindent 8 }}
@@ -526,10 +526,7 @@ spec:
     ingress:
         {{- if and .statefulset.network .statefulset.network.enabled .statefulset.networkPolicy.allowGatewayIngress }}
         -   from:
-                -   namespaceSelector:
-                        matchLabels:
-                            kubernetes.io/metadata.name: {{ .statefulset.networkPolicy.gatewayNamespace | quote }}
-                    podSelector:
+                -   podSelector:
                         matchLabels:
                             app.kubernetes.io/managed-by: envoy-gateway
                             app.kubernetes.io/name: {{ .statefulset.networkPolicy.gatewayPodLabel | quote }}

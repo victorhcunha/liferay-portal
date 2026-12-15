@@ -7,6 +7,7 @@ package com.liferay.commerce.product.service.impl;
 
 import com.liferay.commerce.constants.CommercePriceConstants;
 import com.liferay.commerce.product.constants.CPField;
+import com.liferay.commerce.product.exception.CPDefinitionGroupIdException;
 import com.liferay.commerce.product.exception.CPInstanceCostException;
 import com.liferay.commerce.product.exception.CPInstanceDeliverySubscriptionLengthException;
 import com.liferay.commerce.product.exception.CPInstanceDepthException;
@@ -337,11 +338,29 @@ public class CPInstanceLocalServiceImpl extends CPInstanceLocalServiceBaseImpl {
 			ServiceContext serviceContext)
 		throws PortalException {
 
+		CPDefinition cpDefinition = _cpDefinitionPersistence.findByPrimaryKey(
+			cpDefinitionId);
+
+		if (cpDefinition.getGroupId() != groupId) {
+			throw new CPDefinitionGroupIdException(
+				StringBundler.concat(
+					"Commerce product definition ", cpDefinitionId,
+					" does not belong to group ", groupId));
+		}
+
 		if (Validator.isNotNull(externalReferenceCode)) {
 			CPInstance cpInstance = cpInstancePersistence.fetchByERC_C(
 				externalReferenceCode, serviceContext.getCompanyId());
 
 			if (cpInstance != null) {
+				if (cpInstance.getGroupId() != groupId) {
+					throw new CPDefinitionGroupIdException(
+						StringBundler.concat(
+							"Commerce product instance ",
+							cpInstance.getCPInstanceId(),
+							" does not belong to group ", groupId));
+				}
+
 				_updateEmptyCPInstanceOptionValueRels(
 					cpInstance, json, serviceContext);
 
@@ -991,18 +1010,6 @@ public class CPInstanceLocalServiceImpl extends CPInstanceLocalServiceBaseImpl {
 
 	@Override
 	public BaseModelSearchResult<CPInstance> searchCPInstances(
-			long companyId, String keywords, int status, int start, int end,
-			Sort sort)
-		throws PortalException {
-
-		SearchContext searchContext = _buildSearchContext(
-			companyId, keywords, status, start, end, sort);
-
-		return searchCPInstances(searchContext);
-	}
-
-	@Override
-	public BaseModelSearchResult<CPInstance> searchCPInstances(
 			long companyId, String cpInstanceUuid, long cProductId,
 			String keywords, int status, int start, int end, Sort sort)
 		throws PortalException {
@@ -1571,44 +1578,6 @@ public class CPInstanceLocalServiceImpl extends CPInstanceLocalServiceBaseImpl {
 		searchContext.setCompanyId(companyId);
 		searchContext.setEnd(end);
 		searchContext.setGroupIds(groupIds);
-
-		if (Validator.isNotNull(keywords)) {
-			searchContext.setKeywords(keywords);
-		}
-
-		if (sort != null) {
-			searchContext.setSorts(sort);
-		}
-
-		searchContext.setStart(start);
-
-		QueryConfig queryConfig = searchContext.getQueryConfig();
-
-		queryConfig.setHighlightEnabled(false);
-		queryConfig.setScoreEnabled(false);
-
-		return searchContext;
-	}
-
-	private SearchContext _buildSearchContext(
-		long companyId, String keywords, int status, int start, int end,
-		Sort sort) {
-
-		SearchContext searchContext = new SearchContext();
-
-		searchContext.setAttributes(
-			HashMapBuilder.<String, Serializable>put(
-				Field.CONTENT, keywords
-			).put(
-				Field.STATUS, status
-			).put(
-				"params",
-				LinkedHashMapBuilder.<String, Object>put(
-					"keywords", keywords
-				).build()
-			).build());
-		searchContext.setCompanyId(companyId);
-		searchContext.setEnd(end);
 
 		if (Validator.isNotNull(keywords)) {
 			searchContext.setKeywords(keywords);

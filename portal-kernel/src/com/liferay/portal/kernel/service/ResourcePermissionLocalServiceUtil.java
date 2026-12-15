@@ -56,6 +56,15 @@ public class ResourcePermissionLocalServiceUtil {
 			companyId, groupId, userId, name, primKey, modelPermissions);
 	}
 
+	public static void addModelResourcePermissions(
+			long companyId, long groupId, long userId, String name,
+			String primKey, ServiceContext serviceContext)
+		throws PortalException {
+
+		getService().addModelResourcePermissions(
+			companyId, groupId, userId, name, primKey, serviceContext);
+	}
+
 	/**
 	 * Adds resources for the model with the name and primary key string, always
 	 * creating a resource at the individual scope and only creating resources
@@ -206,8 +215,7 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static void copyModelResourcePermissions(
-			long companyId, String name, long sourcePrimKey, long targetPrimKey)
-		throws PortalException {
+		long companyId, String name, long sourcePrimKey, long targetPrimKey) {
 
 		getService().copyModelResourcePermissions(
 			companyId, name, sourcePrimKey, targetPrimKey);
@@ -280,8 +288,7 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static void deleteResourcePermissions(
-			long companyId, String name, int scope)
-		throws PortalException {
+		long companyId, String name, int scope) {
 
 		getService().deleteResourcePermissions(companyId, name, scope);
 	}
@@ -660,9 +667,8 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static List<com.liferay.portal.kernel.model.Role> getRoles(
-			long companyId, String name, int scope, String primKey,
-			String actionId)
-		throws PortalException {
+		long companyId, String name, int scope, String primKey,
+		String actionId) {
 
 		return getService().getRoles(companyId, name, scope, primKey, actionId);
 	}
@@ -1107,4 +1113,4 @@ public class ResourcePermissionLocalServiceUtil {
 	private static volatile ResourcePermissionLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1507835299
+// LIFERAY-SERVICE-BUILDER-HASH:1632978279

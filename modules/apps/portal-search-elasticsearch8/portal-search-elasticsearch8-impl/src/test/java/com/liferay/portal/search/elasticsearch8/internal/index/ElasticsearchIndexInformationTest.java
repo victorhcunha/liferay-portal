@@ -5,19 +5,25 @@
 
 package com.liferay.portal.search.elasticsearch8.internal.index;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
+import co.elastic.clients.elasticsearch.indices.PutAliasRequest;
+
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.json.JSONFactoryImpl;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.elasticsearch8.internal.connection.ElasticsearchClientResolver;
 import com.liferay.portal.search.elasticsearch8.internal.connection.ElasticsearchConnectionFixture;
-import com.liferay.portal.search.elasticsearch8.internal.util.ResourceUtil;
 import com.liferay.portal.search.index.IndexNameBuilder;
 import com.liferay.portal.search.test.util.AssertUtils;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 import org.junit.After;
 import org.junit.AfterClass;
@@ -37,7 +43,7 @@ import org.mockito.Mockito;
 public class ElasticsearchIndexInformationTest {
 
 	@ClassRule
-	public static LiferayUnitTestRule liferayUnitTestRule =
+	public static final LiferayUnitTestRule liferayUnitTestRule =
 		LiferayUnitTestRule.INSTANCE;
 
 	@BeforeClass
@@ -70,7 +76,7 @@ public class ElasticsearchIndexInformationTest {
 	}
 
 	@After
-	public void tearDown() {
+	public void tearDown() throws Exception {
 		_indexFactoryFixture.deleteIndices();
 
 		_indexFactoryFixture.tearDown();
@@ -96,6 +102,62 @@ public class ElasticsearchIndexInformationTest {
 			_jsonFactory.createJSONObject(
 				_elasticsearchIndexInformation.getFieldMappings(
 					_indexFactoryFixture.getIndexName())));
+	}
+
+	@Test
+	public void testGetFieldMappingsWithAlias() throws Exception {
+		_indexFactoryFixture.createIndices();
+
+		String indexName = _indexFactoryFixture.getIndexName();
+
+		String aliasName = indexName + "_alias";
+
+		_putAlias(aliasName, indexName);
+
+		JSONObject aliasJSONObject = _jsonFactory.createJSONObject(
+			_elasticsearchIndexInformation.getFieldMappings(aliasName));
+
+		Assert.assertEquals(
+			Collections.singleton(aliasName), aliasJSONObject.keySet());
+
+		JSONObject indexJSONObject = _jsonFactory.createJSONObject(
+			_elasticsearchIndexInformation.getFieldMappings(indexName));
+
+		AssertUtils.assertEquals(
+			"", indexJSONObject.getJSONObject(indexName),
+			aliasJSONObject.getJSONObject(aliasName));
+	}
+
+	@Test
+	public void testGetFieldMappingsWithIndexName() throws Exception {
+		_indexFactoryFixture.createIndices();
+
+		String indexName = _indexFactoryFixture.getIndexName();
+
+		_putAlias(indexName + "_alias", indexName);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			_elasticsearchIndexInformation.getFieldMappings(indexName));
+
+		Assert.assertEquals(
+			Collections.singleton(indexName), jsonObject.keySet());
+	}
+
+	@Test
+	public void testGetFieldMappingsWithWildcard() throws Exception {
+		_indexFactoryFixture.createIndices();
+
+		String indexName = _indexFactoryFixture.getIndexName();
+
+		String aliasName = indexName + "_alias";
+
+		_putAlias(aliasName, indexName);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			_elasticsearchIndexInformation.getFieldMappings(StringPool.STAR));
+
+		Assert.assertFalse(jsonObject.has(aliasName));
+		Assert.assertTrue(jsonObject.has(indexName));
 	}
 
 	@Test
@@ -152,11 +214,29 @@ public class ElasticsearchIndexInformationTest {
 	}
 
 	private JSONObject _loadJSONObject(String suffix) throws Exception {
-		String json = ResourceUtil.getResourceAsString(
+		String json = StringUtil.read(
 			getClass(),
 			"ElasticsearchIndexInformationTest-" + suffix + ".json");
 
 		return _jsonFactory.createJSONObject(json);
+	}
+
+	private void _putAlias(String aliasName, String indexName)
+		throws Exception {
+
+		ElasticsearchClient elasticsearchClient =
+			_elasticsearchConnectionFixture.getElasticsearchClient();
+
+		ElasticsearchIndicesClient elasticsearchIndicesClient =
+			elasticsearchClient.indices();
+
+		elasticsearchIndicesClient.putAlias(
+			PutAliasRequest.of(
+				putAliasRequest -> putAliasRequest.index(
+					indexName
+				).name(
+					aliasName
+				)));
 	}
 
 	private static ElasticsearchConnectionFixture

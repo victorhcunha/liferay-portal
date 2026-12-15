@@ -7,6 +7,7 @@ package com.liferay.exportimport.rest.internal.util;
 
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.kernel.lar.ExportImportDateUtil;
+import com.liferay.exportimport.kernel.lar.ExportImportHelperUtil;
 import com.liferay.exportimport.kernel.lar.ManifestSummary;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataContextFactory;
@@ -25,12 +26,14 @@ import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.group.capability.GroupCapabilityUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Portlet;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateRange;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 
@@ -178,8 +181,8 @@ public class PortletDataHandlerUtil {
 				_addLayoutSetPortletDataHandler(
 					group.getCompanyId(), locale, portlet, portletDataHandler,
 					portletDataHandlers, privateDeletionSystemEventsCount,
-					privateLayoutsEnabled, privateManifestSummary,
-					publicDeletionSystemEventsCount,
+					group.hasPrivateLayouts(), privateLayoutsEnabled,
+					privateManifestSummary, publicDeletionSystemEventsCount,
 					!group.isLayoutSetPrototype(),
 					group.isLayoutSetPrototype() ? null :
 						portletDataContext.getManifestSummary());
@@ -230,7 +233,7 @@ public class PortletDataHandlerUtil {
 			if (_isLayoutSetScoped(portlet)) {
 				_addLayoutSetPortletDataHandler(
 					group.getCompanyId(), locale, portlet, portletDataHandler,
-					portletDataHandlers, 0,
+					portletDataHandlers, 0, group.hasPrivateLayouts(),
 					_isPrivateLayoutsEnabled(group, portletScoped), null, 0,
 					!group.isLayoutSetPrototype(), null);
 
@@ -273,7 +276,7 @@ public class PortletDataHandlerUtil {
 
 		List<PortletDataHandler> portletDataHandlers = new ArrayList<>();
 
-		for (Portlet portlet : portlets) {
+		for (Portlet portlet : _getSupportedPortlets(group, portlets)) {
 			com.liferay.exportimport.kernel.lar.PortletDataHandler
 				portletDataHandler = portlet.getPortletDataHandlerInstance();
 
@@ -284,8 +287,10 @@ public class PortletDataHandlerUtil {
 			if (_isLayoutSetScoped(portlet)) {
 				_addLayoutSetPortletDataHandler(
 					group.getCompanyId(), locale, portlet, portletDataHandler,
-					portletDataHandlers, 0, false, null, 0, true,
-					counted ? manifestSummary : null);
+					portletDataHandlers, 0, false, false, null,
+					_getModelDeletionCount(
+						counted ? manifestSummary : null, portletDataHandler),
+					true, counted ? manifestSummary : null);
 
 				continue;
 			}
@@ -356,9 +361,10 @@ public class PortletDataHandlerUtil {
 		com.liferay.exportimport.kernel.lar.PortletDataHandler
 			portletDataHandler,
 		List<PortletDataHandler> portletDataHandlers,
-		long privateLayoutDeletionCount, boolean privateLayoutsEnabled,
-		ManifestSummary privateManifestSummary, long publicLayoutDeletionCount,
-		boolean publicLayoutsEnabled, ManifestSummary publicManifestSummary) {
+		long privateLayoutDeletionCount, boolean privateLayouts,
+		boolean privateLayoutsEnabled, ManifestSummary privateManifestSummary,
+		long publicLayoutDeletionCount, boolean publicLayoutsEnabled,
+		ManifestSummary publicManifestSummary) {
 
 		if (!portletDataHandler.isEnabled(companyId)) {
 			return;
@@ -431,7 +437,7 @@ public class PortletDataHandlerUtil {
 									locale,
 									pagesPortletDataHandlerTreeSelection,
 									privateLayoutAdditionCount,
-									privateLayoutDeletionCount,
+									privateLayoutDeletionCount, privateLayouts,
 									publicLayoutAdditionCount,
 									publicLayoutDeletionCount,
 									publicLayoutsEnabled)
@@ -460,19 +466,31 @@ public class PortletDataHandlerUtil {
 					setLabel(() -> LanguageUtil.get(locale, "look-and-feel"));
 					setName(() -> PORTLET_DATA_HANDLER_NAME_LOOK_AND_FEEL);
 					setPortletDataHandlerControls(
-						() -> new PortletDataHandlerControl[] {
-							_toLookAndFeelPortletDataHandlerBoolean(
-								PortletDataHandlerKeys.THEME_REFERENCE,
-								"theme-settings", locale),
-							_toLookAndFeelPortletDataHandlerBoolean(
-								PortletDataHandlerKeys.LOGO, "logo", locale),
-							_toLookAndFeelPortletDataHandlerBoolean(
-								PortletDataHandlerKeys.LAYOUT_SET_SETTINGS,
-								"site-pages-settings", locale),
-							_toLookAndFeelPortletDataHandlerBoolean(
-								PortletDataHandlerKeys.
-									LAYOUT_SET_PROTOTYPE_SETTINGS,
-								"site-template-settings", locale)
+						() -> {
+							PortletDataHandlerControl[]
+								portletDataHandlerControls = {
+									_toLookAndFeelPortletDataHandlerBoolean(
+										PortletDataHandlerKeys.THEME_REFERENCE,
+										"theme-settings", locale),
+									_toLookAndFeelPortletDataHandlerBoolean(
+										PortletDataHandlerKeys.LOGO, "logo",
+										locale),
+									_toLookAndFeelPortletDataHandlerBoolean(
+										PortletDataHandlerKeys.
+											LAYOUT_SET_SETTINGS,
+										"site-pages-settings", locale)
+								};
+
+							if (group.isLayoutSetPrototype()) {
+								return portletDataHandlerControls;
+							}
+
+							return ArrayUtil.append(
+								portletDataHandlerControls,
+								_toLookAndFeelPortletDataHandlerBoolean(
+									PortletDataHandlerKeys.
+										LAYOUT_SET_PROTOTYPE_SETTINGS,
+									"site-template-settings", locale));
 						});
 					setSectionKey(
 						() -> ExportImportConstants.SECTION_KEY_SITE_BUILDER);
@@ -507,11 +525,8 @@ public class PortletDataHandlerUtil {
 		if (manifestSummary != null) {
 			modelAdditionCount = _getExportModelCount(
 				manifestSummary, portletDataHandler);
-			modelDeletionCount = Math.max(
-				0,
-				manifestSummary.getModelDeletionCount(
-					portletDataHandler.
-						getDeletionSystemEventStagedModelTypes()));
+			modelDeletionCount = _getModelDeletionCount(
+				manifestSummary, portletDataHandler);
 
 			if ((modelAdditionCount == 0) && (modelDeletionCount == 0)) {
 				return;
@@ -577,6 +592,21 @@ public class PortletDataHandlerUtil {
 			0, portletDataHandler.getExportModelCount(manifestSummary));
 	}
 
+	private static long _getModelDeletionCount(
+		ManifestSummary manifestSummary,
+		com.liferay.exportimport.kernel.lar.PortletDataHandler
+			portletDataHandler) {
+
+		if (manifestSummary == null) {
+			return 0;
+		}
+
+		return Math.max(
+			0,
+			manifestSummary.getModelDeletionCount(
+				portletDataHandler.getDeletionSystemEventStagedModelTypes()));
+	}
+
 	private static String _getSectionKey(
 		com.liferay.exportimport.kernel.lar.PortletDataHandler
 			portletDataHandler,
@@ -589,6 +619,34 @@ public class PortletDataHandlerUtil {
 		return GetterUtil.getString(
 			portletDataHandler.getSectionKey(),
 			ExportImportConstants.SECTION_KEY_OTHER);
+	}
+
+	private static List<Portlet> _getSupportedPortlets(
+		Group group, List<Portlet> portlets) {
+
+		if (!group.isDepot()) {
+			return portlets;
+		}
+
+		List<Portlet> exportablePortlets =
+			ExportImportHelperUtil.getExportablePortlets(
+				group.getCompanyId(), false, group.getGroupId());
+
+		return ListUtil.filter(
+			portlets,
+			portlet -> {
+				com.liferay.exportimport.kernel.lar.PortletDataHandler
+					portletDataHandler =
+						portlet.getPortletDataHandlerInstance();
+
+				if ((portletDataHandler != null) &&
+					portletDataHandler.isBatch()) {
+
+					return exportablePortlets.contains(portlet);
+				}
+
+				return GroupCapabilityUtil.isSupportsPortlet(group, portlet);
+			});
 	}
 
 	private static boolean _isLayoutSetScoped(Portlet portlet) {
@@ -782,8 +840,8 @@ public class PortletDataHandlerUtil {
 			PortletDataHandlerTreeSelection
 				pagesPortletDataHandlerTreeSelection,
 			long privateLayoutAdditionCount, long privateLayoutDeletionCount,
-			long publicLayoutAdditionCount, long publicLayoutDeletionCount,
-			boolean publicLayoutsEnabled) {
+			boolean privateLayouts, long publicLayoutAdditionCount,
+			long publicLayoutDeletionCount, boolean publicLayoutsEnabled) {
 
 		return new PortletDataHandlerChoice() {
 			{
@@ -817,19 +875,23 @@ public class PortletDataHandlerUtil {
 								});
 						}
 
-						choices.add(
-							new Choice() {
-								{
-									setAdditionCount(
-										() -> privateLayoutAdditionCount);
-									setDeletionCount(
-										() -> privateLayoutDeletionCount);
-									setLabel(
-										() -> LanguageUtil.get(
-											locale, CHOICE_NAME_PRIVATE_PAGES));
-									setName(() -> CHOICE_NAME_PRIVATE_PAGES);
-								}
-							});
+						if (!publicLayoutsEnabled || privateLayouts) {
+							choices.add(
+								new Choice() {
+									{
+										setAdditionCount(
+											() -> privateLayoutAdditionCount);
+										setDeletionCount(
+											() -> privateLayoutDeletionCount);
+										setLabel(
+											() -> LanguageUtil.get(
+												locale,
+												CHOICE_NAME_PRIVATE_PAGES));
+										setName(
+											() -> CHOICE_NAME_PRIVATE_PAGES);
+									}
+								});
+						}
 
 						return choices.toArray(new Choice[0]);
 					});

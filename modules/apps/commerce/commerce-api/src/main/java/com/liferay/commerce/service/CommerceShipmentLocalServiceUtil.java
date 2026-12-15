@@ -371,6 +371,15 @@ public class CommerceShipmentLocalServiceUtil {
 			groupIds, commerceAddressId, start, end, orderByComparator);
 	}
 
+	public static List<CommerceShipment>
+		getCommerceShipmentsByCommerceAccountId(
+			long groupId, long commerceAccountId, int start, int end,
+			OrderByComparator<CommerceShipment> orderByComparator) {
+
+		return getService().getCommerceShipmentsByCommerceAccountId(
+			groupId, commerceAccountId, start, end, orderByComparator);
+	}
+
 	/**
 	 * Returns all the commerce shipments matching the UUID and company.
 	 *
@@ -442,6 +451,13 @@ public class CommerceShipmentLocalServiceUtil {
 			groupIds, commerceAddressId);
 	}
 
+	public static int getCommerceShipmentsCountByCommerceAccountId(
+		long groupId, long commerceAccountId) {
+
+		return getService().getCommerceShipmentsCountByCommerceAccountId(
+			groupId, commerceAccountId);
+	}
+
 	public static int[] getCommerceShipmentStatusesByCommerceOrderId(
 		long commerceOrderId) {
 
@@ -495,13 +511,6 @@ public class CommerceShipmentLocalServiceUtil {
 			throws PortalException {
 
 		return getService().searchCommerceShipments(searchContext);
-	}
-
-	public static long searchCommerceShipmentsCount(
-			com.liferay.portal.kernel.search.SearchContext searchContext)
-		throws PortalException {
-
-		return getService().searchCommerceShipmentsCount(searchContext);
 	}
 
 	public static CommerceShipment updateAddress(
@@ -630,4 +639,4 @@ public class CommerceShipmentLocalServiceUtil {
 			CommerceShipmentLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-600379210
+// LIFERAY-SERVICE-BUILDER-HASH:2034811909

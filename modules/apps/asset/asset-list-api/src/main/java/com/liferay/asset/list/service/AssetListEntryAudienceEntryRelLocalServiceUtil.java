@@ -57,14 +57,15 @@ public class AssetListEntryAudienceEntryRelLocalServiceUtil {
 
 	public static AssetListEntryAudienceEntryRel
 			addAssetListEntryAudienceEntryRel(
-				long userId, long groupId, long assetListEntryId,
-				String audienceEntryERC, int priority, String typeSettings,
+				long userId, long groupId, boolean active,
+				long assetListEntryId, String audienceEntryERC, int priority,
+				String typeSettings,
 				com.liferay.portal.kernel.service.ServiceContext serviceContext)
 		throws PortalException {
 
 		return getService().addAssetListEntryAudienceEntryRel(
-			userId, groupId, assetListEntryId, audienceEntryERC, priority,
-			typeSettings, serviceContext);
+			userId, groupId, active, assetListEntryId, audienceEntryERC,
+			priority, typeSettings, serviceContext);
 	}
 
 	public static AssetListEntryAudienceEntryRel
@@ -361,6 +362,15 @@ public class AssetListEntryAudienceEntryRelLocalServiceUtil {
 			assetListEntryId, start, end);
 	}
 
+	public static List<AssetListEntryAudienceEntryRel>
+		getAssetListEntryAudienceEntryRelsByAudienceEntryERC(
+			long companyId, String audienceEntryERC) {
+
+		return getService().
+			getAssetListEntryAudienceEntryRelsByAudienceEntryERC(
+				companyId, audienceEntryERC);
+	}
+
 	/**
 	 * Returns all the asset list entry audience entry rels matching the UUID and company.
 	 *
@@ -412,6 +422,14 @@ public class AssetListEntryAudienceEntryRelLocalServiceUtil {
 
 		return getService().getAssetListEntryAudienceEntryRelsCount(
 			assetListEntryId);
+	}
+
+	public static int getAssetListEntryAudienceEntryRelsCountByAudienceEntryERC(
+		long companyId, String audienceEntryERC) {
+
+		return getService().
+			getAssetListEntryAudienceEntryRelsCountByAudienceEntryERC(
+				companyId, audienceEntryERC);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -466,6 +484,15 @@ public class AssetListEntryAudienceEntryRelLocalServiceUtil {
 	}
 
 	public static AssetListEntryAudienceEntryRel
+			updateAssetListEntryAudienceEntryRel(
+				long assetListEntryId, String audienceEntryERC, boolean active)
+		throws PortalException {
+
+		return getService().updateAssetListEntryAudienceEntryRel(
+			assetListEntryId, audienceEntryERC, active);
+	}
+
+	public static AssetListEntryAudienceEntryRel
 			updateAssetListEntryAudienceEntryRelTypeSettings(
 				long assetListEntryId, String audienceEntryERC,
 				String typeSettings)
@@ -492,4 +519,4 @@ public class AssetListEntryAudienceEntryRelLocalServiceUtil {
 			AssetListEntryAudienceEntryRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1962540447
+// LIFERAY-SERVICE-BUILDER-HASH:1007104275

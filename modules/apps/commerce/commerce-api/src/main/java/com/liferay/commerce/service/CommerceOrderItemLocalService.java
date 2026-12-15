@@ -91,8 +91,6 @@ public interface CommerceOrderItemLocalService
 			CommerceContext commerceContext, ServiceContext serviceContext)
 		throws PortalException;
 
-	public int countSubscriptionCommerceOrderItems(long commerceOrderId);
-
 	/**
 	 * Creates a new commerce order item with the primary key. Does not add the commerce order item to the database.
 	 *
@@ -153,10 +151,6 @@ public interface CommerceOrderItemLocalService
 		throws PortalException;
 
 	public void deleteCommerceOrderItems(long userId, long commerceOrderId)
-		throws PortalException;
-
-	public void deleteCommerceOrderItemsByCPInstanceId(
-			long userId, long cpInstanceId)
 		throws PortalException;
 
 	public void deleteMissingCommerceOrderItems(
@@ -421,15 +415,6 @@ public interface CommerceOrderItemLocalService
 	 */
 	public String getOSGiServiceIdentifier();
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommerceOrderItem> getParentCommerceOrderItems(
-		long commerceOrderId, long parentCommerceOrderItemId, int start,
-		int end, OrderByComparator<CommerceOrderItem> orderByComparator);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getParentCommerceOrderItemsCount(
-		long commerceOrderId, long parentCommerceOrderItemId);
-
 	/**
 	 * @throws PortalException
 	 */
@@ -447,10 +432,6 @@ public interface CommerceOrderItemLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getSupplierCommerceOrderIdsCount(long commerceOrderId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommerceOrderItem> getSupplierCommerceOrderItems(
-		long customerCommerceOrderItemId, int start, int end);
 
 	@Indexable(type = IndexableType.REINDEX)
 	public CommerceOrderItem importCommerceOrderItem(
@@ -550,18 +531,6 @@ public interface CommerceOrderItemLocalService
 			int requestedDeliveryDateYear)
 		throws PortalException;
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public CommerceOrderItem updateCommerceOrderItemInfo(
-			long commerceOrderItemId, String deliveryGroupName,
-			long shippingAddressId, String printedNote,
-			int requestedDeliveryDateMonth, int requestedDeliveryDateDay,
-			int requestedDeliveryDateYear, int requestedDeliveryDateHour,
-			int requestedDeliveryDateMinute, ServiceContext serviceContext)
-		throws PortalException;
-
 	@Indexable(type = IndexableType.REINDEX)
 	public CommerceOrderItem updateCommerceOrderItemPrice(
 			long commerceOrderItemId, CommerceContext commerceContext)
@@ -624,4 +593,4 @@ public interface CommerceOrderItemLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1105793827
+// LIFERAY-SERVICE-BUILDER-HASH:-706101780

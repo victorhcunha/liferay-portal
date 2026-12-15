@@ -32,6 +32,15 @@ rules:
             -   list
             -   update
             -   watch
+    {{- if .Values.clientExtensions.enabled }}
+    -   apiGroups:
+            -   ""
+        resources:
+            -   pods
+        verbs:
+            -   get
+            -   list
+    {{- end }}
     -   apiGroups:
             -   ""
         resources:
@@ -150,6 +159,7 @@ rules:
             -   liferayenvironments/status
         verbs:
             -   get
+            -   patch
             -   update
 ---
 apiVersion: rbac.authorization.k8s.io/v1

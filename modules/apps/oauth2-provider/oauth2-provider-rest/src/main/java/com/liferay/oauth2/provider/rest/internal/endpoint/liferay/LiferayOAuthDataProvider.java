@@ -99,10 +99,8 @@ import org.apache.cxf.jaxrs.utils.ExceptionUtils;
 import org.apache.cxf.jaxrs.utils.HttpUtils;
 import org.apache.cxf.rs.security.jose.common.JoseConstants;
 import org.apache.cxf.rs.security.jose.jwk.JwkUtils;
-import org.apache.cxf.rs.security.jose.jws.JwsHeaders;
 import org.apache.cxf.rs.security.jose.jws.JwsUtils;
 import org.apache.cxf.rs.security.jose.jwt.JwtClaims;
-import org.apache.cxf.rs.security.jose.jwt.JwtToken;
 import org.apache.cxf.rs.security.oauth2.common.AccessTokenRegistration;
 import org.apache.cxf.rs.security.oauth2.common.Client;
 import org.apache.cxf.rs.security.oauth2.common.OAuthPermission;
@@ -112,6 +110,7 @@ import org.apache.cxf.rs.security.oauth2.grants.code.AbstractAuthorizationCodeDa
 import org.apache.cxf.rs.security.oauth2.grants.code.AuthorizationCodeRegistration;
 import org.apache.cxf.rs.security.oauth2.grants.code.ServerAuthorizationCodeGrant;
 import org.apache.cxf.rs.security.oauth2.grants.jwt.Constants;
+import org.apache.cxf.rs.security.oauth2.provider.ClientSecretVerifier;
 import org.apache.cxf.rs.security.oauth2.provider.OAuthJoseJwtProducer;
 import org.apache.cxf.rs.security.oauth2.provider.OAuthServiceException;
 import org.apache.cxf.rs.security.oauth2.tokens.bearer.BearerAccessToken;
@@ -135,7 +134,8 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
 	service = LiferayOAuthDataProvider.class
 )
 public class LiferayOAuthDataProvider
-	extends AbstractAuthorizationCodeDataProvider {
+	extends AbstractAuthorizationCodeDataProvider
+	implements ClientSecretVerifier {
 
 	public LiferayOAuthDataProvider() {
 		setInvisibleToClientScopes(
@@ -848,7 +848,7 @@ public class LiferayOAuthDataProvider
 
 		if (oAuth2Application != null) {
 			clientId = oAuth2Application.getClientId();
-			clientSecret = _getPlaintextClientSecret(oAuth2Application);
+			clientSecret = null;
 			externalReferenceCode =
 				oAuth2Application.getExternalReferenceCode();
 		}
@@ -937,6 +937,23 @@ public class LiferayOAuthDataProvider
 
 		_oAuth2AuthorizationLocalService.updateRememberDeviceContent(
 			refreshTokenContent, rememberDeviceContent);
+	}
+
+	@Override
+	public boolean validateClientSecret(Client client, String clientSecret) {
+		try {
+			Map<String, String> properties = client.getProperties();
+
+			return _oAuth2ApplicationLocalService.verifyClientSecret(
+				GetterUtil.getLong(
+					properties.get(
+						OAuth2ProviderRESTEndpointConstants.
+							PROPERTY_KEY_COMPANY_ID)),
+				client.getClientId(), clientSecret);
+		}
+		catch (PortalException portalException) {
+			throw new OAuthServiceException(portalException);
+		}
 	}
 
 	@Activate
@@ -1162,21 +1179,6 @@ public class LiferayOAuthDataProvider
 			throw ExceptionUtils.toInternalServerErrorException(
 				portalException, null);
 		}
-	}
-
-	@Override
-	protected String processJwtAccessToken(JwtClaims jwtClaims) {
-		OAuthJoseJwtProducer oAuthJoseJwtProducer = getJwtAccessTokenProducer();
-
-		// Fix a bug in CXF. See
-		// https://datatracker.ietf.org/doc/html/rfc9068#section-2.1.
-
-		JwsHeaders jwsHeaders = new JwsHeaders();
-
-		jwsHeaders.setHeader("typ", "at+jwt");
-
-		return oAuthJoseJwtProducer.processJwt(
-			new JwtToken(jwsHeaders, jwtClaims));
 	}
 
 	@Override

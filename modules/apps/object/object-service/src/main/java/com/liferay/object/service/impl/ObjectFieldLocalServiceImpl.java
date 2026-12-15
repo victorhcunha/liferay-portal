@@ -13,7 +13,6 @@ import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.constants.ObjectValidationRuleSettingConstants;
-import com.liferay.object.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.definition.util.ObjectDefinitionThreadLocal;
 import com.liferay.object.definition.util.ObjectDefinitionUtil;
 import com.liferay.object.definition.util.ObjectDefinitionValidationThreadLocal;
@@ -36,6 +35,7 @@ import com.liferay.object.field.business.type.ObjectFieldBusinessType;
 import com.liferay.object.field.business.type.ObjectFieldBusinessTypeRegistry;
 import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.field.util.ObjectFieldUtil;
+import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.internal.field.setting.contributor.DefaultObjectFieldSettingContributor;
 import com.liferay.object.internal.field.setting.contributor.FiltersObjectFieldSettingsContributor;
 import com.liferay.object.internal.field.setting.contributor.ObjectFieldSettingContributor;
@@ -77,7 +77,6 @@ import com.liferay.portal.kernel.dao.db.DB;
 import com.liferay.portal.kernel.dao.jdbc.CurrentConnection;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.log.Log;
@@ -127,7 +126,6 @@ import java.util.Set;
 
 import javax.crypto.spec.SecretKeySpec;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -558,14 +556,6 @@ public class ObjectFieldLocalServiceImpl
 	}
 
 	@Override
-	public List<ObjectField> getLocalizedObjectFields(
-		long objectDefinitionId, boolean system) {
-
-		return objectFieldPersistence.findByODI_L_S(
-			objectDefinitionId, true, system);
-	}
-
-	@Override
 	public ObjectField getObjectField(long objectDefinitionId, String name)
 		throws PortalException {
 
@@ -759,8 +749,7 @@ public class ObjectFieldLocalServiceImpl
 		ObjectField objectField = objectFieldPersistence.findByPrimaryKey(
 			objectFieldId);
 
-		if (StringUtil.equals(
-				objectField.getBusinessType(),
+		if (objectField.compareBusinessType(
 				ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 			_validateObjectRelationshipDeletionType(objectFieldId, required);
@@ -918,7 +907,7 @@ public class ObjectFieldLocalServiceImpl
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
+	protected void activate() {
 		_defaultObjectFieldSettingContributor =
 			new DefaultObjectFieldSettingContributor(
 				_objectFieldSettingLocalService);
@@ -1311,8 +1300,7 @@ public class ObjectFieldLocalServiceImpl
 					objectDefinition.getShortName(), objectField.getName());
 		}
 
-		if (Objects.equals(
-				objectField.getBusinessType(),
+		if (objectField.compareBusinessType(
 				ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
 
 			if (objectDefinition.isApproved()) {
@@ -1513,8 +1501,7 @@ public class ObjectFieldLocalServiceImpl
 		long objectDefinitionId, String relationshipIdName) {
 
 		for (ObjectField objectField : getObjectFields(objectDefinitionId)) {
-			if (StringUtil.equals(
-					objectField.getBusinessType(),
+			if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP) &&
 				StringUtil.endsWith(
 					objectField.getName(),
@@ -1802,13 +1789,6 @@ public class ObjectFieldLocalServiceImpl
 	private void _validateBusinessType(
 			ObjectDefinition objectDefinition, String businessType)
 		throws PortalException {
-
-		if (!FeatureFlagManagerUtil.isEnabled(
-				objectDefinition.getCompanyId(), "LPD-11388") &&
-			businessType.equals(ObjectFieldConstants.BUSINESS_TYPE_LOCATION)) {
-
-			throw new UnsupportedOperationException();
-		}
 
 		if (Objects.equals(
 				objectDefinition.getStorageType(),

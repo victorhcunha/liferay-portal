@@ -263,21 +263,21 @@ public class BaseDBProcessTest extends BaseDBProcess {
 
 			alterColumnName(
 				_TABLE_NAME, "typeVarchar", "typeVarcharTest VARCHAR(75) null");
+			alterColumnName(
+				_TABLE_NAME, "typeVarchar", "typeVarcharTest VARCHAR(75) null");
 
 			List<String> messages = logCapture.getMessages();
 
-			Assert.assertEquals(messages.toString(), 1, messages.size());
+			Assert.assertEquals(messages.toString(), 2, messages.size());
 
-			Assert.assertEquals(
-				StringBundler.concat(
-					"Ignoring column definition \"typeVarcharTest VARCHAR(75) ",
-					"null\" passed as the new name of ", _TABLE_NAME,
-					".typeVarchar"),
-				messages.get(0));
+			String message = StringBundler.concat(
+				"Ignoring column definition \"typeVarcharTest VARCHAR(75) ",
+				"null\" passed as the new name of ", _TABLE_NAME,
+				".typeVarchar");
+
+			Assert.assertEquals(message, messages.get(0));
+			Assert.assertEquals(message, messages.get(1));
 		}
-
-		alterColumnName(
-			_TABLE_NAME, "typeVarchar", "typeVarcharTest VARCHAR(75) null");
 
 		Assert.assertFalse(_dbInspector.hasColumn(_TABLE_NAME, "typeVarchar"));
 
@@ -656,9 +656,6 @@ public class BaseDBProcessTest extends BaseDBProcess {
 			},
 			_connection, _TABLE_NAME, columnNames[0], false);
 
-		Assert.assertEquals(
-			indexMetadatas.toString(), 1, indexMetadatas.size());
-
 		IndexMetadata indexMetadata = indexMetadatas.get(0);
 
 		Assert.assertEquals(
@@ -668,6 +665,9 @@ public class BaseDBProcessTest extends BaseDBProcess {
 		Assert.assertArrayEquals(
 			ArrayUtil.sortedUnique(columnNames),
 			ArrayUtil.sortedUnique(indexMetadata.getColumnNames()));
+
+		Assert.assertEquals(
+			indexMetadatas.toString(), 1, indexMetadatas.size());
 	}
 
 	private void _validateProcessConcurrently(

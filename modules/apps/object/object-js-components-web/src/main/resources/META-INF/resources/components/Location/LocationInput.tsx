@@ -28,12 +28,13 @@ interface LocationInputProps {
 	onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
 	onFocus?: (event: React.FocusEvent<HTMLInputElement>) => void;
 	onLocationChange: (locationValue: LocationValue | null) => void;
+	placeholder?: string;
 	serializedValue?: string;
 }
 
 /**
  * Renders the map with its draggable pin. On Google Maps, an address input
- * below the map offers Places suggestions, with `children` placed next to the
+ * above the map offers Places suggestions, with `children` placed next to the
  * input. OpenStreetMap shows only the map, since Nominatim forbids
  * autocomplete, so `children` are placed next to the map.
  */
@@ -46,6 +47,7 @@ export function LocationInput({
 	onBlur,
 	onFocus,
 	onLocationChange,
+	placeholder,
 	serializedValue,
 }: LocationInputProps) {
 	const locationValue = useMemo(
@@ -200,19 +202,8 @@ export function LocationInput({
 
 	return (
 		<>
-			<ClayInput.Group className="align-items-start">
-				<ClayInput.GroupItem>
-					<div
-						className="object-field__location-map"
-						id={mapElementId}
-					/>
-				</ClayInput.GroupItem>
-
-				{!hasAddressInput && children}
-			</ClayInput.Group>
-
 			{hasAddressInput && (
-				<ClayInput.Group className="mt-3">
+				<ClayInput.Group className="mb-3">
 					<ClayInput.GroupItem>
 						<ClayAutocomplete
 							active={!!suggestions.length}
@@ -231,16 +222,21 @@ export function LocationInput({
 							onItemsChange={(newSuggestions: any[] | null) =>
 								setSuggestions(newSuggestions ?? [])
 							}
+							placeholder={placeholder}
 							value={address}
 						>
 							{(placePrediction: any) => (
 								<ClayAutocomplete.Item
+									className="object-field__location-suggestion"
 									key={placePrediction.placeId}
 									onClick={(event: React.MouseEvent) =>
 										handleSuggestionClick(
 											event,
 											placePrediction
 										)
+									}
+									onMouseDown={(event: React.MouseEvent) =>
+										event.preventDefault()
 									}
 								>
 									{String(placePrediction.text)}
@@ -252,6 +248,17 @@ export function LocationInput({
 					{children}
 				</ClayInput.Group>
 			)}
+
+			<ClayInput.Group className="align-items-start">
+				<ClayInput.GroupItem>
+					<div
+						className="object-field__location-map"
+						id={mapElementId}
+					/>
+				</ClayInput.GroupItem>
+
+				{!hasAddressInput && children}
+			</ClayInput.Group>
 		</>
 	);
 }

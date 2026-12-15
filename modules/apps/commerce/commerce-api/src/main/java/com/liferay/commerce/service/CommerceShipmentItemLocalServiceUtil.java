@@ -366,30 +366,12 @@ public class CommerceShipmentItemLocalServiceUtil {
 		return getService().getCommerceShipmentItems(start, end);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static List<CommerceShipmentItem> getCommerceShipmentItems(
-		long commerceOrderItemId) {
-
-		return getService().getCommerceShipmentItems(commerceOrderItemId);
-	}
-
 	public static List<CommerceShipmentItem> getCommerceShipmentItems(
 		long commerceShipmentId, int start, int end,
 		OrderByComparator<CommerceShipmentItem> orderByComparator) {
 
 		return getService().getCommerceShipmentItems(
 			commerceShipmentId, start, end, orderByComparator);
-	}
-
-	public static List<CommerceShipmentItem>
-		getCommerceShipmentItemsByCommerceOrderItemId(
-			long commerceOrderItemId) {
-
-		return getService().getCommerceShipmentItemsByCommerceOrderItemId(
-			commerceOrderItemId);
 	}
 
 	/**
@@ -439,13 +421,6 @@ public class CommerceShipmentItemLocalServiceUtil {
 		return getService().getCommerceShipmentItemsCount(commerceShipmentId);
 	}
 
-	public static int getCommerceShipmentItemsCountByCommerceOrderItemId(
-		long commerceOrderItemId) {
-
-		return getService().getCommerceShipmentItemsCountByCommerceOrderItemId(
-			commerceOrderItemId);
-	}
-
 	public static java.math.BigDecimal getCommerceShipmentOrderItemsQuantity(
 		long commerceShipmentId, long commerceOrderItemId) {
 
@@ -484,13 +459,6 @@ public class CommerceShipmentItemLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getPersistedModel(primaryKeyObj);
-	}
-
-	public static int getValidCommerceShipmentItemsCount(
-		long commerceShipmentId) {
-
-		return getService().getValidCommerceShipmentItemsCount(
-			commerceShipmentId);
 	}
 
 	/**
@@ -537,4 +505,4 @@ public class CommerceShipmentItemLocalServiceUtil {
 			CommerceShipmentItemLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1366579811
+// LIFERAY-SERVICE-BUILDER-HASH:-649206561

@@ -46,7 +46,6 @@ import com.liferay.portal.vulcan.internal.jaxrs.context.provider.UserContextProv
 import com.liferay.portal.vulcan.internal.jaxrs.context.resolver.EntityExtensionHandlerContextResolver;
 import com.liferay.portal.vulcan.internal.jaxrs.context.resolver.ObjectMapperContextResolver;
 import com.liferay.portal.vulcan.internal.jaxrs.context.resolver.XmlMapperContextResolver;
-import com.liferay.portal.vulcan.internal.jaxrs.dynamic.feature.StatusDynamicFeature;
 import com.liferay.portal.vulcan.internal.jaxrs.exception.mapper.DocumentFileExtensionExceptionMapper;
 import com.liferay.portal.vulcan.internal.jaxrs.exception.mapper.DocumentFileNameExceptionMapper;
 import com.liferay.portal.vulcan.internal.jaxrs.exception.mapper.DocumentFileSizeExceptionMapper;
@@ -80,7 +79,6 @@ import com.liferay.portal.vulcan.internal.jaxrs.writer.interceptor.NestedFieldsW
 import com.liferay.portal.vulcan.internal.jaxrs.writer.interceptor.PageEntityExtensionWriterInterceptor;
 import com.liferay.portal.vulcan.internal.jaxrs.writer.interceptor.ProblemWriterInterceptor;
 import com.liferay.portal.vulcan.internal.param.converter.provider.DateParamConverterProvider;
-import com.liferay.portal.vulcan.jaxrs.context.ContextDataInjectorBuilderFactory;
 import com.liferay.portal.vulcan.pagination.provider.PaginationProvider;
 
 import jakarta.ws.rs.Priorities;
@@ -149,7 +147,6 @@ public class VulcanFeature implements Feature {
 		featureContext.register(RestrictFieldsQueryParamContextProvider.class);
 		featureContext.register(
 			SQLIntegrityConstraintViolationExceptionMapper.class);
-		featureContext.register(StatusDynamicFeature.class);
 		featureContext.register(
 			TransactionContainerRequestFilter.class, Priorities.USER - 10);
 		featureContext.register(UnrecognizedPropertyExceptionMapper.class);
@@ -170,11 +167,11 @@ public class VulcanFeature implements Feature {
 		featureContext.register(new CompanyContextProvider(_portal));
 		featureContext.register(
 			new ContextContainerRequestFilter(
-				_configurationAdmin, _contextDataInjectorBuilderFactory,
-				_expressionConvert, _filterParserProvider, _groupLocalService,
-				_language, _portal, _resourceActionLocalService,
-				_resourcePermissionLocalService, _roleLocalService,
-				_scopeCheckerSnapshot.get(), _sortParserProvider,
+				_configurationAdmin, _expressionConvert, _filterParserProvider,
+				_groupLocalService, _language, _portal,
+				_resourceActionLocalService, _resourcePermissionLocalService,
+				_roleLocalService, _scopeCheckerSnapshot.get(),
+				_sortParserProvider,
 				_vulcanBatchEngineExportTaskResourceFactory,
 				_vulcanBatchEngineImportTaskResourceFactory));
 		featureContext.register(
@@ -188,8 +185,7 @@ public class VulcanFeature implements Feature {
 		featureContext.register(new MultipartBodyMessageBodyReader());
 		featureContext.register(
 			new NestedFieldsWriterInterceptor(
-				_contextDataInjectorBuilderFactory, _language, _portal,
-				_scopeCheckerSnapshot.get()),
+				_language, _portal, _scopeCheckerSnapshot.get()),
 			Priorities.USER - 10);
 		featureContext.register(
 			new PaginationContextProvider(_paginationProvider, _portal));
@@ -208,10 +204,6 @@ public class VulcanFeature implements Feature {
 
 	@Reference
 	private ConfigurationAdmin _configurationAdmin;
-
-	@Reference
-	private ContextDataInjectorBuilderFactory
-		_contextDataInjectorBuilderFactory;
 
 	@Reference
 	private DepotEntryLocalService _depotEntryLocalService;

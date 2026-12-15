@@ -1,5 +1,6 @@
 dependencies {
 	testIntegrationImplementation group: "com.github.ignaciotcrespo", name: "frutilla", version: "0.7.1"
+	testIntegrationImplementation group: "com.liferay", name: "jakarta.ws.rs", version: "3.1.0.LIFERAY-PATCHED-1"
 	testIntegrationImplementation group: "com.liferay.jakarta.portlet", name: "com.liferay.jakarta.portlet-api", version: "4.0.0"
 	testIntegrationImplementation group: "com.liferay.portal", name: "com.liferay.portal.impl", version: "default"
 	testIntegrationImplementation group: "jakarta.servlet", name: "jakarta.servlet-api", version: "6.0.0"
@@ -18,6 +19,7 @@ dependencies {
 	testIntegrationImplementation project(":apps:commerce:commerce-discount-api")
 	testIntegrationImplementation project(":apps:commerce:commerce-initializer-util")
 	testIntegrationImplementation project(":apps:commerce:commerce-inventory-api")
+	testIntegrationImplementation project(":apps:commerce:commerce-notification-api")
 	testIntegrationImplementation project(":apps:commerce:commerce-payment-api")
 	testIntegrationImplementation project(":apps:commerce:commerce-payment-test-util")
 	testIntegrationImplementation project(":apps:commerce:commerce-price-list-api")
@@ -42,6 +44,8 @@ dependencies {
 	testIntegrationImplementation project(":apps:frontend-taglib:frontend-taglib")
 	testIntegrationImplementation project(":apps:frontend-taglib:frontend-taglib-clay")
 	testIntegrationImplementation project(":apps:info:info-api")
+	testIntegrationImplementation project(":apps:item-selector:item-selector-api")
+	testIntegrationImplementation project(":apps:item-selector:item-selector-criteria-api")
 	testIntegrationImplementation project(":apps:layout:layout-display-page-api")
 	testIntegrationImplementation project(":apps:layout:layout-page-template-api")
 	testIntegrationImplementation project(":apps:layout:layout-page-template-test-util")

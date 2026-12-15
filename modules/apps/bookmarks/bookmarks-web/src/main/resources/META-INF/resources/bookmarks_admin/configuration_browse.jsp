@@ -43,12 +43,11 @@ portletDisplay.setURLBackTitle("bookmarks");
 			lg="9"
 		>
 			<h2>
-				<%= bookmarksConfigurationDisplayContext.getTitle() %>
+				<%= HtmlUtil.escape(bookmarksConfigurationDisplayContext.getTitle()) %>
 			</h2>
 
 			<liferay-portlet:actionURL portletConfiguration="<%= true %>" var="configurationActionURL">
 				<portlet:param name="navigation" value="<%= bookmarksConfigurationDisplayContext.getNavigation() %>" />
-				<portlet:param name="serviceName" value="<%= BookmarksConstants.SERVICE_NAME %>" />
 				<portlet:param name="settingsScope" value="group" />
 			</liferay-portlet:actionURL>
 

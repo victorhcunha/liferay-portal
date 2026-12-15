@@ -34,19 +34,21 @@ Five principles run through everything:
 - Lead sibling uppercase `static final` constants (the `_SCREAMING_SNAKE_CASE` form, not lowercase fields like `_xyz`) with the shared category and order each name general to specific, so the set sorts together and reads as a family: distinct members are `_ANIMAL_HORSE` and `_ANIMAL_ZEBRA`, not `_HORSE_ANIMAL` beside `_ANIMAL_ZEBRA`; number interchangeable members off the stem (`_HORSE_1`, `_HORSE_2`). [108]
 - Name a lone `int` index `index` [109], a map entry loop variable `entry` with its parts `key` and `value` [110], and a lambda parameter after the value it stands for rather than a single letter [113].
 - A method that returns a collection takes the plural, `getFoos` [111]; paired methods differ only by the operation noun and share every qualifier, `getFoosByGroupIds` beside `getFoosCountByGroupIds` [112]; and the noun before `Count` is plural, `itemsCount` [114].
+- Separate the words of a shell script name with underscores, `wait_for_bar.sh` and not `wait-for-bar.sh`; only `workspaces/**/scripts/bootstrap/post-start.sh` keeps its hyphen. [115]
+- Name a variable of a fully qualified type after the type alone in a class where no method holds a variable of the same simple name, `importUpload` beside the `ImportUpload` DTO the class only returns; once any method does, prefix that type in every method of the class with its origin, `serviceBuilder` only for a Service Builder entity and otherwise its package, as in `kernelComment` or `oDataFilter`. [116]
 - Taste: use the precise domain verb (`delete`, not `remove`, for a database deletion). Drop a qualifier the context already implies, but add one when it is needed to tell two instances apart. Encode the real type in the suffix where it adds clarity (`...Page`, `...JSON`); a collection takes the plural, and an `...Array` or `...List` suffix is only for telling an array and a list of the same content apart within a class. The aim is a name that tells the reader exactly what the value is, with nothing redundant and nothing missing.
 
 ## Ordering and declaration
 
 - Sort a grouped block of independent variable assignments alphabetically; place a derived assignment after the variables it depends on, near its use. [201]
 - Sort every other sortable sequence the same way — method calls on one object, a method's parameters, sibling declarations, and literal lists. Variable, field, and method names sort case insensitively in natural order (per the source formatter's `JavaTermComparator`, so `_criterions` precedes `_criterionType`); literal strings sort case sensitively in ASCII order, with `null` last. Setter calls on a generated model mirror the defining schema instead — `service.xml` columns for a ServiceBuilder entity, `rest-openapi.yaml` fields for a REST DTO. Constructor body assignments follow the parameter order with derived assignments after (see `JavaConstructorParametersCheck`), and a vararg parameter is forced to the end of a parameter list. [202]
-- Declare each local immediately before its first use ("as used"). A wrapping object is the exception — the value the method returns, or a local whose sole purpose is to absorb another local through a setter — declared first and closed with the return statement or the setter, so it wraps the variables that build it ("burrito"). [203]
+- Declare each local immediately before its first use ("as used"). A wrapping object is the exception — the value the method returns, a local whose sole purpose is to absorb another local through a setter, or a mock whose stub returns another local mock or the value that looks one up — declared first and closed with the return statement, the setter, or that stub, so it wraps the variables that build it ("burrito"). In a test with several Mockito chains that no value links, finish one chain before starting the next, and stub the object that returns a field mock before stubbing the field mock itself. [203]
 - Sort scenario blocks introduced by an inline comment alphabetically by the comment's text [205], keep a conditional assignment in its alphabetical slot among the plain ones it sits between [206], sort a run of calls to the same test helper by their flattened statement text [207], and sort sibling assertions by the subject they check rather than by the assertion verb [208].
 - Sort `helm unittest` cases by their `it` description [209].
 
 ## Prefer Liferay utilities
 
-- `GetterUtil` for coercion [301]; `ListUtil`, `SetUtil`, `MapUtil`, and `ArrayUtil.isEmpty` for empty checks [302]; `ArrayUtil.contains` for array membership [303]; `TransformUtil.transform` for a mapped list [304]; `JSONUtil` for building JSON [305]; `StringBundler` over `StringBuilder`, and over a `+` join of more than three pieces [306]; `SystemBundleUtil.escapeFilterValue` for any value in an OSGi filter string that is neither a code constant nor a number [307].
+- `GetterUtil` for coercion [301]; `ListUtil`, `SetUtil`, `MapUtil`, and `ArrayUtil.isEmpty` for empty checks [302]; `ArrayUtil.contains` for array membership [303]; `TransformUtil.transform` for a mapped list [304]; `JSONUtil` for building JSON [305]; `StringBundler` over `StringBuilder`, and over a `+` join of more than three pieces [306]; `SystemBundleUtil.escapeFilterValue` for any value in an OSGi filter string that is neither a code constant nor a number [307]; chained `Objects.equals` for a few literals [308].
 - The principle behind the list: if Liferay already has a utility for the operation, use it. When you catch yourself writing a null and empty check, a map into a new list, or string concatenation, stop and reach for the util.
 
 ## Control flow and form
@@ -80,12 +82,14 @@ Simplicity never outranks safety: when the two trade off, choose the safer form.
 
 - Place a test in its subject's package: a unit test at `xyz.BarTest` for source `xyz.Bar`, an integration test at `xyz.test.BarTest` for the same source. [604]
 - Consolidating trivial parallel test methods is a judgment call: fold many trivial variants into one method, but a few well named scenario methods are fine. [601]
+- Call a test helper once per value instead of looping over an array or collection literal of cases. [609]
 - Name a test method `test` plus the method it tests, keeping its `is` or `has` prefix (`testIsQuotaExceeded`, not `testQuotaExceeded`). [603]
 - Randomize any test value you do not assert on, an exception message or JSON value included; keep a literal only for a value the test checks. [602]
 - In a `*ResourceTest` that extends a generated `Base*ResourceTestCase`, override every base test method with `@Override @Test`, call `super.testX()` first, and add new scenarios as private `_testX*` helpers called from the override. A new top-level `@Test` method whose name does not match a base test is a violation. [605]
 - Remove an `assertNotNull` whose next line already dereferences or asserts something stronger. [501]
 - Name a test helper after what it asserts. A method called from one place is `private`. [801]
-- Consolidate sibling `@Ignore`d test methods on one subject into one `@Test` with private `_test*` helpers [606], set up state in `@Before` and `@After` rather than their class level counterparts [607], and compare a boxed actual value against a boxed expected value instead of unboxing it [608].
+- Consolidate sibling `@Ignore`d test methods on one subject into one `@Test` with private `_test*` helpers [606], set up state in `@Before` and `@After` rather than their class level counterparts [607], compare a boxed actual value against a boxed expected value instead of unboxing it [608], and give a test field a value that needs nothing from setup at its declaration rather than in `@Before` [610].
+- Set up the opposite state before asserting an absence [611], assert the expected value rather than one it should not be [612], restore every thread local a test sets [613], and add a case to the existing test of a method rather than a new test method beside it [614].
 
 ## Prose and user facing text ("Wordsmith")
 
@@ -96,6 +100,7 @@ Simplicity never outranks safety: when the two trade off, choose the safer form.
 - In Markdown, put each paragraph on a single line and let the editor wrap it. [708]
 - Wrap a literal token in a message in escaped double quotes [709], keep the linking verb in a status or error message (`Foo is not allowed`, not `Foo not allowed`) [710], put one space after a period [711], and write `cleanup` as the noun and `clean up` as the verb [712].
 - A `Language.properties` value names a product, feature, or field by its full official name, identically everywhere it appears [713].
+- Use American spelling in prose (`behavior`, `labeled`, `neighbor`, `afterward`), leaving quoted text and existing identifiers as they are [714].
 - Taste: expand code identifiers into plain English in prose (`DDM` becomes "dynamic data mapping", `classNameId` becomes "class name ID").
 
 ## Visibility and structure
@@ -105,10 +110,11 @@ Simplicity never outranks safety: when the two trade off, choose the safer form.
 
 ## General coding
 
+- Never name a real customer or third party organization in code, test data, configuration, comments, or documentation; use Liferay's own names or reserved example values such as `example.com`. [003]
 - In runtime logic, prefer an exact check over a loose one — `equals`, not a substring `contains`; a partial check in a test is fine. [901]
 - Do not end a URL or path with a trailing slash. [902]
 - Do not end a file with a trailing newline; the source formatter strips it, so the `\ No newline at end of file` marker in a diff is the expected state. [908]
 - In shell commands, use long form flags in alphabetical order [903], and put each argument of a multiline command on its own line [904].
 - In a shell script, define public functions like `main` before private underscore prefixed ones, sorted alphabetically within each group. [907]
 - Begin an inline comment with a capital letter and surround it with a blank line before and after. [905]
-- Separate logical groups with a blank line and keep the statements of one step adjacent [909]; in a `try` with resources, put a blank line between independent resources and one built from them [910].
+- Separate logical groups with a blank line and keep the statements of one step adjacent, but keep the blank line between a burrito's wrapping declaration and the object it wraps, including a mock declared above the mock that its stubs return or look up [909]; in a `try` with resources, put a blank line between independent resources and one built from them [910].

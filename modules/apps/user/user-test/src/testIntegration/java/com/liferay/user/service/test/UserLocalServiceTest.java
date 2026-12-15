@@ -16,6 +16,7 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.image.ImageToolUtil;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRequestContext;
 import com.liferay.portal.kernel.audit.AuditRequestContextThreadLocal;
@@ -41,6 +42,7 @@ import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.ModelListener;
 import com.liferay.portal.kernel.model.Organization;
 import com.liferay.portal.kernel.model.PasswordPolicy;
+import com.liferay.portal.kernel.model.RememberMeToken;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.SystemEvent;
 import com.liferay.portal.kernel.model.SystemEventConstants;
@@ -57,6 +59,7 @@ import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.security.auth.Authenticator;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.security.fips.FIPSModeValidator;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -67,6 +70,7 @@ import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 import com.liferay.portal.kernel.service.PasswordPolicyLocalService;
 import com.liferay.portal.kernel.service.PortalPreferencesLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
+import com.liferay.portal.kernel.service.RememberMeTokenLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
@@ -86,6 +90,7 @@ import com.liferay.portal.kernel.test.randomizerbumpers.UniqueStringRandomizerBu
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
+import com.liferay.portal.kernel.test.util.FIPSModeTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.OrganizationTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
@@ -99,6 +104,7 @@ import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.Base64;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.DigesterUtil;
@@ -112,6 +118,7 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortletKeys;
+import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.comparator.UserLastLoginDateComparator;
@@ -134,19 +141,27 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.test.rule.SynchronousMailTestRule;
 
+import java.awt.image.BufferedImage;
+
 import java.io.Serializable;
 
+import java.nio.charset.StandardCharsets;
+
+import java.security.MessageDigest;
+
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -157,7 +172,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import org.osgi.framework.Bundle;
-import org.osgi.framework.BundleActivator;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.FrameworkUtil;
 import org.osgi.framework.ServiceRegistration;
@@ -191,20 +205,9 @@ public class UserLocalServiceTest {
 
 	@Before
 	public void setUp() throws Exception {
-		_auditMessageProcessor = new TestAuditMessageProcessor();
-
-		_bundleActivator = new UserLocalServiceTestBundleActivator();
-
 		Bundle bundle = FrameworkUtil.getBundle(UserLocalServiceTest.class);
 
 		_bundleContext = bundle.getBundleContext();
-
-		_bundleActivator.start(_bundleContext);
-	}
-
-	@After
-	public void tearDown() throws Exception {
-		_bundleActivator.stop(_bundleContext);
 	}
 
 	@Test
@@ -571,12 +574,74 @@ public class UserLocalServiceTest {
 	public void testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithm()
 		throws Exception {
 
+		try (SafeCloseable safeCloseable =
+				_updateDefaultPasswordPolicyWithSafeCloseable(
+					passwordPolicy -> passwordPolicy.setChangeable(false))) {
+
+			_testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(0, "MD5");
+		}
+
+		_testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(1, "BCRYPT/10");
+		_testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(1, "MD5");
+		_testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(1, "NONE");
+		_testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(1, "SSHA");
+		_testAuthenticateByEmailAddressWithMACInFIPSMode();
 		_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithm(
 			"BCRYPT/15", "BCRYPT/10");
 		_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithm(
 			"PBKDF2WITHHMACSHA1/160/2600000", "PBKDF2WITHHMACSHA1/160/1300000");
 		_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithm(
 			"SHA-384", "PBKDF2WITHHMACSHA1/160/1300000");
+		_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithmInFIPSMode(
+			Authenticator.FAILURE, 0, "PBKDF2WITHHMACSHA1/160/1300000",
+			RandomTestUtil.randomString(13));
+		_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithmInFIPSMode(
+			Authenticator.SUCCESS, 1, "PBKDF2WITHHMACSHA256/256/1300000",
+			RandomTestUtil.randomString(14));
+	}
+
+	@Test
+	@TestInfo("LPD-117791")
+	public void testAuthenticateByUserId() throws Exception {
+		ServiceRegistration<Authenticator> serviceRegistration =
+			_bundleContext.registerService(
+				Authenticator.class,
+				(Authenticator)ProxyUtil.newProxyInstance(
+					Authenticator.class.getClassLoader(),
+					new Class<?>[] {Authenticator.class},
+					(proxy, method, args) -> Authenticator.SKIP_LIFERAY_CHECK),
+				HashMapDictionaryBuilder.<String, Object>put(
+					"key", PropsKeys.AUTH_PIPELINE_PRE
+				).put(
+					"service.ranking", Integer.MAX_VALUE
+				).build());
+
+		try {
+			_company = CompanyTestUtil.addCompany();
+
+			User user = UserTestUtil.addUser();
+
+			Map<String, Object> resultsMap = new HashMap<>();
+
+			Assert.assertEquals(
+				Authenticator.DNE,
+				_userLocalService.authenticateByUserId(
+					_company.getCompanyId(), user.getUserId(),
+					RandomTestUtil.randomString(), null, null, resultsMap));
+
+			Assert.assertTrue(resultsMap.isEmpty());
+
+			Assert.assertEquals(
+				Authenticator.SUCCESS,
+				_userLocalService.authenticateByUserId(
+					user.getCompanyId(), user.getUserId(),
+					RandomTestUtil.randomString(), null, null, resultsMap));
+
+			Assert.assertEquals(user.getUserId(), resultsMap.get("userId"));
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
 	}
 
 	@Test
@@ -612,11 +677,42 @@ public class UserLocalServiceTest {
 
 	@Test
 	public void testAuthenticationWhenUserDoesNotExist() throws Exception {
-		Assert.assertEquals(
-			Authenticator.DNE,
-			_userLocalService.authenticateByEmailAddress(
-				RandomTestUtil.randomLong(), RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), null, null, null));
+		List<AuditMessage> auditMessages = new ArrayList<>();
+
+		ServiceRegistration<AuditMessageProcessor> serviceRegistration =
+			_bundleContext.registerService(
+				AuditMessageProcessor.class, auditMessages::add,
+				HashMapDictionaryBuilder.<String, Object>put(
+					"eventTypes", EventTypes.LOGIN_DNE
+				).build());
+
+		try {
+			Assert.assertEquals(
+				Authenticator.DNE,
+				_userLocalService.authenticateByEmailAddress(
+					RandomTestUtil.randomLong(), RandomTestUtil.randomString(),
+					RandomTestUtil.randomString(), null, null, null));
+
+			AuditMessage auditMessage = auditMessages.get(0);
+
+			JSONObject additionalInfoJSONObject =
+				auditMessage.getAdditionalInfo();
+
+			Assert.assertEquals(
+				"emailAddress", additionalInfoJSONObject.getString("authType"));
+			Assert.assertEquals(
+				"User does not exist",
+				additionalInfoJSONObject.getString("reason"));
+
+			Assert.assertEquals(
+				EventTypes.LOGIN_DNE, auditMessage.getEventType());
+
+			Assert.assertEquals(
+				auditMessages.toString(), 1, auditMessages.size());
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
 	}
 
 	@Test
@@ -689,89 +785,6 @@ public class UserLocalServiceTest {
 			user = _userLocalService.updateUser(user);
 
 			_userLocalService.checkLockout(user);
-		}
-	}
-
-	@Test
-	public void testCheckPasswordExpiredLDAPUserWithLDAPPasswordPolicy()
-		throws Exception {
-
-		try (LDAPAuthConfigurationProviderTemporarySwapper
-				ldapAuthConfigurationProviderTemporarySwapper =
-					new LDAPAuthConfigurationProviderTemporarySwapper(
-						TestPropsValues.getCompanyId(), true);
-			SafeCloseable safeCloseable =
-				_updateDefaultPasswordPolicyWithSafeCloseable(
-					passwordPolicy -> passwordPolicy.setChangeRequired(true))) {
-
-			User user = _addUser(true, "Liferay123");
-
-			_userLocalService.checkPasswordExpired(user);
-
-			user = _userLocalService.fetchUser(user.getUserId());
-
-			Assert.assertFalse(
-				"LDAP user is not bypassing password policy check",
-				user.isPasswordReset());
-		}
-	}
-
-	@Test
-	public void testCheckPasswordExpiredLDAPUserWithoutLDAPPasswordPolicy()
-		throws Exception {
-
-		try (LDAPAuthConfigurationProviderTemporarySwapper
-				ldapAuthConfigurationProviderTemporarySwapper =
-					new LDAPAuthConfigurationProviderTemporarySwapper(
-						TestPropsValues.getCompanyId(), false);
-			SafeCloseable safeCloseable =
-				_updateDefaultPasswordPolicyWithSafeCloseable(
-					passwordPolicy -> passwordPolicy.setChangeRequired(true))) {
-
-			User user = _addUser(true, "Liferay123");
-
-			_userLocalService.checkPasswordExpired(user);
-
-			user = _userLocalService.fetchUser(user.getUserId());
-
-			Assert.assertTrue(
-				"LDAP user is not adhering to password policy check",
-				user.isPasswordReset());
-		}
-	}
-
-	@Test
-	public void testCheckPasswordExpiredPortalUser() throws Exception {
-		try (LDAPAuthConfigurationProviderTemporarySwapper
-				ldapAuthConfigurationProviderTemporarySwapper =
-					new LDAPAuthConfigurationProviderTemporarySwapper(
-						TestPropsValues.getCompanyId(), true)) {
-
-			User user = null;
-
-			try (SafeCloseable safeCloseable =
-					_updateDefaultPasswordPolicyWithSafeCloseable(
-						passwordPolicy -> passwordPolicy.setChangeRequired(
-							false))) {
-
-				user = UserTestUtil.addUser();
-
-				Assert.assertFalse(user.isPasswordReset());
-			}
-
-			try (SafeCloseable safeCloseable =
-					_updateDefaultPasswordPolicyWithSafeCloseable(
-						passwordPolicy -> passwordPolicy.setChangeRequired(
-							true))) {
-
-				_userLocalService.checkPasswordExpired(user);
-
-				user = _userLocalService.fetchUser(user.getUserId());
-
-				Assert.assertTrue(
-					"User should have to reset their password on first login",
-					user.isPasswordReset());
-			}
 		}
 	}
 
@@ -962,6 +975,22 @@ public class UserLocalServiceTest {
 	}
 
 	@Test
+	public void testDeletePortrait() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_userLocalService.updatePortrait(
+			user.getUserId(),
+			ImageToolUtil.getBytes(
+				new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png"));
+
+		_userLocalService.deletePortrait(user.getUserId());
+
+		user = _userLocalService.getUser(user.getUserId());
+
+		Assert.assertEquals(0, user.getPortraitId());
+	}
+
+	@Test
 	public void testDeleteRoleUser() throws Exception {
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
 		User user = UserTestUtil.addUser();
@@ -1059,83 +1088,12 @@ public class UserLocalServiceTest {
 
 	@Test
 	public void testDeleteUser() throws Exception {
-		User user = UserTestUtil.addUser();
-		UserGroup userGroup = UserGroupTestUtil.addUserGroup();
-
-		_userLocalService.addUserGroupUser(userGroup.getUserGroupId(), user);
-
-		_assertSearchUserGroup(true, user, userGroup);
-
-		_userLocalService.deleteUser(user);
-
-		_assertSearchUserGroup(false, user, userGroup);
-	}
-
-	@Test
-	public void testDeleteUserAddsSystemEvent() throws Exception {
-		User user = UserTestUtil.addUser();
-
-		_userLocalService.deleteUser(user);
-
-		List<SystemEvent> systemEvents =
-			_systemEventLocalService.getSystemEvents(
-				0, _portal.getClassNameId(user.getModelClassName()),
-				user.getPrimaryKey(), SystemEventConstants.TYPE_DELETE);
-
-		SystemEvent systemEvent = systemEvents.get(0);
-
-		Assert.assertEquals(
-			user.getExternalReferenceCode(),
-			systemEvent.getClassExternalReferenceCode());
-	}
-
-	@Test
-	public void testDeleteUserDeletesNotificationEvents() throws Exception {
-		User user = UserTestUtil.addUser();
-
-		_userNotificationEventLocalService.sendUserNotificationEvents(
-			user.getUserId(), null, 0, false, false,
-			JSONFactoryUtil.createJSONObject());
-
-		_userLocalService.deleteUser(user);
-
-		int count =
-			_userNotificationEventLocalService.getUserNotificationEventsCount(
-				user.getUserId());
-
-		Assert.assertEquals(0, count);
-	}
-
-	@Test
-	public void testDeleteUserDeletesPreferences() throws Exception {
-		User user = UserTestUtil.addUser();
-
-		_portalPreferencesLocalService.addPortalPreferences(
-			user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER, null);
-		_portletPreferencesLocalService.addPortletPreferences(
-			user.getCompanyId(), user.getUserId(),
-			PortletKeys.PREFS_OWNER_TYPE_USER, 0, null, null, null);
-
-		_userLocalService.deleteUser(user);
-
-		Assert.assertNull(
-			_portalPreferencesLocalService.fetchPortalPreferences(
-				user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER));
-		Assert.assertNull(
-			_portletPreferencesLocalService.fetchPortletPreferences(
-				user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER, 0, null));
-	}
-
-	@Test
-	public void testDeleteUserDeletesTickets() throws Exception {
-		User user = UserTestUtil.addUser();
-
-		_userLocalService.deleteUser(user);
-
-		List<Ticket> tickets = _ticketLocalService.getTickets(
-			user.getCompanyId(), User.class.getName(), user.getUserId());
-
-		Assert.assertEquals(tickets.toString(), 0, tickets.size());
+		_testDeleteUser();
+		_testDeleteUserAddsSystemEvent();
+		_testDeleteUserDeletesNotificationEvents();
+		_testDeleteUserDeletesPreferences();
+		_testDeleteUserDeletesRememberMeTokens();
+		_testDeleteUserDeletesTickets();
 	}
 
 	@Test
@@ -1204,26 +1162,6 @@ public class UserLocalServiceTest {
 		Assert.assertEquals(Collections.emptyList(), _search(userGroup));
 
 		_assertSearchUserGroup(false, user2, userGroup);
-	}
-
-	@Test
-	public void testGetCompanyUsers() throws Exception {
-		_company = CompanyTestUtil.addCompany();
-
-		try (SafeCloseable safeCloseable =
-				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
-					_company.getCompanyId())) {
-
-			List<User> companyUsers = _userLocalService.getCompanyUsers(
-				_company.getCompanyId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS);
-
-			Assert.assertEquals(
-				companyUsers.toString(), 1, companyUsers.size());
-
-			User user = companyUsers.get(0);
-
-			Assert.assertFalse(user.isGuestUser());
-		}
 	}
 
 	@Test
@@ -1617,13 +1555,13 @@ public class UserLocalServiceTest {
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 				(OrderByComparator<User>)null);
 
-			Assert.assertEquals(users.toString(), 1, users.size());
-
 			User user = users.get(0);
 
 			Assert.assertEquals(
 				UserConstants.TYPE_DEFAULT_SERVICE_ACCOUNT, user.getType());
 			Assert.assertTrue(user.isServiceAccountUser());
+
+			Assert.assertEquals(users.toString(), 1, users.size());
 
 			PermissionThreadLocal.setPermissionChecker(
 				PermissionCheckerFactoryUtil.create(UserTestUtil.addUser()));
@@ -1654,22 +1592,22 @@ public class UserLocalServiceTest {
 			WorkflowConstants.STATUS_APPROVED, null, QueryUtil.ALL_POS,
 			QueryUtil.ALL_POS, (OrderByComparator<User>)null);
 
-		Assert.assertEquals(users.toString(), 1, users.size());
-
 		User user2 = users.get(0);
 
 		Assert.assertEquals(user1.getUserId(), user2.getUserId());
+
+		Assert.assertEquals(users.toString(), 1, users.size());
 
 		users = _userLocalService.search(
 			TestPropsValues.getCompanyId(), user1.getFullName(),
 			WorkflowConstants.STATUS_APPROVED, null, QueryUtil.ALL_POS,
 			QueryUtil.ALL_POS, (OrderByComparator<User>)null);
 
-		Assert.assertEquals(users.toString(), 1, users.size());
-
 		user2 = users.get(0);
 
 		Assert.assertEquals(user1.getUserId(), user2.getUserId());
+
+		Assert.assertEquals(users.toString(), 1, users.size());
 
 		users = _userLocalService.search(
 			TestPropsValues.getCompanyId(),
@@ -1677,11 +1615,11 @@ public class UserLocalServiceTest {
 			WorkflowConstants.STATUS_APPROVED, null, QueryUtil.ALL_POS,
 			QueryUtil.ALL_POS, (OrderByComparator<User>)null);
 
-		Assert.assertEquals(users.toString(), 1, users.size());
-
 		user2 = users.get(0);
 
 		Assert.assertEquals(user1.getUserId(), user2.getUserId());
+
+		Assert.assertEquals(users.toString(), 1, users.size());
 	}
 
 	@Test
@@ -1790,8 +1728,8 @@ public class UserLocalServiceTest {
 			QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 			(OrderByComparator<User>)null);
 
-		Assert.assertEquals(users.toString(), 1, users.size());
 		Assert.assertTrue(users.contains(user));
+		Assert.assertEquals(users.toString(), 1, users.size());
 	}
 
 	@Test
@@ -2215,6 +2153,31 @@ public class UserLocalServiceTest {
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
 		}
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"FIPS_ENABLED", true)) {
+
+			String newPassword = RandomTestUtil.randomString(13);
+			long userId = user.getUserId();
+
+			Assert.assertThrows(
+				UserPasswordException.MustBeLonger.class,
+				() -> _userLocalService.updatePassword(
+					userId, newPassword, newPassword, false, false));
+			Assert.assertThrows(
+				UserPasswordException.MustBeLonger.class,
+				() -> _userLocalService.updatePassword(
+					userId, newPassword, newPassword, false, true));
+			Assert.assertThrows(
+				UserPasswordException.MustNotBeNull.class,
+				() -> _userLocalService.updatePassword(
+					userId, null, null, false, false));
+		}
+
+		User curUser = _userLocalService.getUser(user.getUserId());
+
+		Assert.assertEquals(user.getPassword(), curUser.getPassword());
 	}
 
 	@Test
@@ -2329,6 +2292,40 @@ public class UserLocalServiceTest {
 			encryptedPassword = user.getPassword();
 
 			Assert.assertTrue(encryptedPassword.startsWith("{MD5}"));
+		}
+
+		try (SafeCloseable safeCloseable =
+				_updateDefaultPasswordPolicyWithSafeCloseable(
+					passwordPolicy -> {
+						passwordPolicy.setHistory(true);
+						passwordPolicy.setHistoryCount(3);
+					})) {
+
+			User user = UserTestUtil.addUser();
+
+			ServiceContextThreadLocal.pushServiceContext(
+				ServiceContextTestUtil.getServiceContext(
+					user.getGroupId(), user.getUserId()));
+
+			user = _updatePassword("BCRYPT/10", user);
+			user = _updatePassword("UFC-CRYPT", user);
+
+			try (SafeCloseable safeCloseable1 =
+					PropsValuesTestUtil.swapWithSafeCloseable(
+						"FIPS_ENABLED", true)) {
+
+				String password = RandomTestUtil.randomString(14);
+
+				user = _userLocalService.updatePassword(
+					user.getUserId(), password, password, false, false);
+
+				Assert.assertFalse(
+					FIPSModeValidator.isNotAllowedEncryptedPassword(
+						user.getPassword()));
+			}
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
 		}
 	}
 
@@ -2852,6 +2849,29 @@ public class UserLocalServiceTest {
 			DigesterUtil.digestHex(algorithm, ha1, nonce, ha2));
 	}
 
+	private List<JSONObject> _getAuditLogJSONObjects(
+			String eventType, User user)
+		throws Exception {
+
+		String userId = String.valueOf(user.getUserId());
+
+		return ListUtil.filter(
+			FIPSModeTestUtil.getAuditLogJSONObjects(),
+			jsonObject -> {
+				if (!Objects.equals(
+						jsonObject.getString("event-type"), eventType)) {
+
+					return false;
+				}
+
+				JSONObject fieldsJSONObject = jsonObject.getJSONObject(
+					"fields");
+
+				return Objects.equals(
+					fieldsJSONObject.getString("user-id"), userId);
+			});
+	}
+
 	private String _getUpdatePasswordURL(String content) {
 		Matcher matcher = _updatePasswordURLPattern.matcher(content);
 
@@ -2900,6 +2920,142 @@ public class UserLocalServiceTest {
 			TransformUtil.transform(
 				hits.toList(),
 				document -> GetterUtil.getLong(document.get(Field.USER_ID))));
+	}
+
+	private void _testAuthenticateByEmailAddressWithLegacyHashInFIPSMode(
+			int expectedMailMessagesCount, String passwordsEncryptionAlgorithm)
+		throws Exception {
+
+		String password = RandomTestUtil.randomString(14);
+		User user = UserTestUtil.addUser();
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PasswordEncryptorUtil.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM",
+					passwordsEncryptionAlgorithm)) {
+
+			user = _userLocalService.updatePassword(
+				user.getUserId(), password, password, false, true);
+		}
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		serviceContext.setPathMain(_portal.getPathMain());
+		serviceContext.setPortalURL(RandomTestUtil.randomString());
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"FIPS_ENABLED", true)) {
+
+			int initialInboxSize = MailServiceTestUtil.getInboxSize();
+
+			Assert.assertEquals(
+				Authenticator.FAILURE,
+				_userLocalService.authenticateByEmailAddress(
+					user.getCompanyId(), user.getDisplayEmailAddress(),
+					password, null, null, null));
+			Assert.assertEquals(
+				initialInboxSize + expectedMailMessagesCount,
+				MailServiceTestUtil.getInboxSize());
+			Assert.assertEquals(
+				Authenticator.FAILURE,
+				_userLocalService.authenticateByEmailAddress(
+					user.getCompanyId(), user.getDisplayEmailAddress(),
+					password, null, null, null));
+			Assert.assertEquals(
+				initialInboxSize + expectedMailMessagesCount,
+				MailServiceTestUtil.getInboxSize());
+
+			List<JSONObject> jsonObjects = _getAuditLogJSONObjects(
+				"password-reset-notification", user);
+
+			Assert.assertEquals(
+				jsonObjects.toString(), expectedMailMessagesCount,
+				jsonObjects.size());
+
+			String encryptedPassword = user.getPassword();
+
+			user = _userLocalService.getUser(user.getUserId());
+
+			Assert.assertEquals(encryptedPassword, user.getPassword());
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
+	}
+
+	private void _testAuthenticateByEmailAddressWithMACInFIPSMode()
+		throws Exception {
+
+		User user = UserTestUtil.addUser();
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PasswordEncryptorUtil.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM", "MD5")) {
+
+			String password = RandomTestUtil.randomString(14);
+
+			user = _userLocalService.updatePassword(
+				user.getUserId(), password, password, false, true);
+		}
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		serviceContext.setPathMain(_portal.getPathMain());
+		serviceContext.setPortalURL(RandomTestUtil.randomString());
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+
+		String sharedKey = RandomTestUtil.randomString();
+
+		try (SafeCloseable safeCloseable1 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"AUTH_MAC_ALGORITHM", "SHA-256", false);
+			SafeCloseable safeCloseable2 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"AUTH_MAC_ALLOW", true, false);
+			SafeCloseable safeCloseable3 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"AUTH_MAC_SHARED_KEY", sharedKey, false);
+			SafeCloseable safeCloseable4 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"FIPS_ENABLED", true)) {
+
+			int initialInboxSize = MailServiceTestUtil.getInboxSize();
+
+			MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
+
+			String emailAddress = user.getEmailAddress();
+
+			messageDigest.update(emailAddress.getBytes(StandardCharsets.UTF_8));
+
+			Assert.assertEquals(
+				Authenticator.SUCCESS,
+				_userLocalService.authenticateByEmailAddress(
+					user.getCompanyId(), emailAddress,
+					Base64.encode(
+						messageDigest.digest(
+							sharedKey.getBytes(StandardCharsets.UTF_8))),
+					null, null, null));
+
+			Assert.assertEquals(
+				initialInboxSize, MailServiceTestUtil.getInboxSize());
+
+			String encryptedPassword = user.getPassword();
+
+			user = _userLocalService.getUser(user.getUserId());
+
+			Assert.assertEquals(encryptedPassword, user.getPassword());
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 	}
 
 	private void
@@ -2974,6 +3130,168 @@ public class UserLocalServiceTest {
 				PasswordEncryptorUtil.getEncryptedPasswordAlgorithmSettings(
 					user.getPassword()));
 		}
+	}
+
+	private void
+			_testAuthenticateByEmailAddressWithOutdatedPasswordsEncryptionAlgorithmInFIPSMode(
+				int expectedAuthResult, int expectedFIPSAuditEventsCount,
+				String expectedPasswordsEncryptionAlgorithm, String password)
+		throws Exception {
+
+		User user = UserTestUtil.addUser();
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PasswordEncryptorUtil.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM",
+					"PBKDF2WITHHMACSHA1/160/1300000")) {
+
+			user = _userLocalService.updatePassword(
+				user.getUserId(), password, password, false, true);
+		}
+
+		String passwordsEncryptionAlgorithm =
+			"PBKDF2WITHHMACSHA256/256/1300000";
+
+		try (AutoCloseable autoCloseable1 =
+				PropsValuesTestUtil.swapWithSafeCloseable("FIPS_ENABLED", true);
+			AutoCloseable autoCloseable2 =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PasswordEncryptorUtil.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM",
+					passwordsEncryptionAlgorithm);
+			AutoCloseable autoCloseable3 =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					UserLocalServiceImpl.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM",
+					passwordsEncryptionAlgorithm)) {
+
+			Assert.assertEquals(
+				expectedAuthResult,
+				_userLocalService.authenticateByEmailAddress(
+					user.getCompanyId(), user.getDisplayEmailAddress(),
+					password, null, null, null));
+
+			user = _userLocalService.getUser(user.getUserId());
+
+			Assert.assertEquals(
+				expectedPasswordsEncryptionAlgorithm,
+				PasswordEncryptorUtil.getEncryptedPasswordAlgorithmSettings(
+					user.getPassword()));
+			Assert.assertFalse(user.isPasswordReset());
+
+			List<JSONObject> jsonObjects = _getAuditLogJSONObjects(
+				"password-rehash", user);
+
+			for (JSONObject jsonObject : jsonObjects) {
+				JSONObject fieldsJSONObject = jsonObject.getJSONObject(
+					"fields");
+
+				Assert.assertEquals(
+					"PBKDF2WITHHMACSHA1/160/1300000",
+					fieldsJSONObject.getString("from-algorithm"));
+				Assert.assertEquals(
+					passwordsEncryptionAlgorithm,
+					fieldsJSONObject.getString("to-algorithm"));
+			}
+
+			Assert.assertEquals(
+				jsonObjects.toString(), expectedFIPSAuditEventsCount,
+				jsonObjects.size());
+		}
+	}
+
+	private void _testDeleteUser() throws Exception {
+		User user = UserTestUtil.addUser();
+		UserGroup userGroup = UserGroupTestUtil.addUserGroup();
+
+		_userLocalService.addUserGroupUser(userGroup.getUserGroupId(), user);
+
+		_assertSearchUserGroup(true, user, userGroup);
+
+		_userLocalService.deleteUser(user);
+
+		_assertSearchUserGroup(false, user, userGroup);
+	}
+
+	private void _testDeleteUserAddsSystemEvent() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_userLocalService.deleteUser(user);
+
+		List<SystemEvent> systemEvents =
+			_systemEventLocalService.getSystemEvents(
+				0, _portal.getClassNameId(user.getModelClassName()),
+				user.getPrimaryKey(), SystemEventConstants.TYPE_DELETE);
+
+		SystemEvent systemEvent = systemEvents.get(0);
+
+		Assert.assertEquals(
+			user.getExternalReferenceCode(),
+			systemEvent.getClassExternalReferenceCode());
+	}
+
+	private void _testDeleteUserDeletesNotificationEvents() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_userNotificationEventLocalService.sendUserNotificationEvents(
+			user.getUserId(), null, 0, false, false,
+			JSONFactoryUtil.createJSONObject());
+
+		_userLocalService.deleteUser(user);
+
+		int count =
+			_userNotificationEventLocalService.getUserNotificationEventsCount(
+				user.getUserId());
+
+		Assert.assertEquals(0, count);
+	}
+
+	private void _testDeleteUserDeletesPreferences() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_portalPreferencesLocalService.addPortalPreferences(
+			user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER, null);
+		_portletPreferencesLocalService.addPortletPreferences(
+			user.getCompanyId(), user.getUserId(),
+			PortletKeys.PREFS_OWNER_TYPE_USER, 0, null, null, null);
+
+		_userLocalService.deleteUser(user);
+
+		Assert.assertNull(
+			_portalPreferencesLocalService.fetchPortalPreferences(
+				user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER));
+		Assert.assertNull(
+			_portletPreferencesLocalService.fetchPortletPreferences(
+				user.getUserId(), PortletKeys.PREFS_OWNER_TYPE_USER, 0, null));
+	}
+
+	private void _testDeleteUserDeletesRememberMeTokens() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		RememberMeToken rememberMeToken =
+			_rememberMeTokenLocalService.addRememberMeToken(
+				user.getCompanyId(), user.getUserId(),
+				RandomTestUtil.nextDate(),
+				value -> {
+				});
+
+		_userLocalService.deleteUser(user);
+
+		Assert.assertNull(
+			_rememberMeTokenLocalService.fetchRememberMeToken(
+				rememberMeToken.getRememberMeTokenId()));
+	}
+
+	private void _testDeleteUserDeletesTickets() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_userLocalService.deleteUser(user);
+
+		List<Ticket> tickets = _ticketLocalService.getTickets(
+			user.getCompanyId(), User.class.getName(), user.getUserId());
+
+		Assert.assertEquals(tickets.toString(), 0, tickets.size());
 	}
 
 	private void _testSearchBySocialWithGroup() throws Exception {
@@ -3165,7 +3483,7 @@ public class UserLocalServiceTest {
 			if (expired) {
 				try {
 					ticket.setExpirationDate(
-						new Date(System.currentTimeMillis()));
+						new Date(System.currentTimeMillis() - 5000));
 
 					ticket = _ticketLocalService.updateTicket(ticket);
 
@@ -3260,6 +3578,22 @@ public class UserLocalServiceTest {
 				new Class<?>[] {List.class}, Collections.singletonList(user)));
 	}
 
+	private User _updatePassword(String passwordsEncryptionAlgorithm, User user)
+		throws Exception {
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PasswordEncryptorUtil.class,
+					"_PASSWORDS_ENCRYPTION_ALGORITHM",
+					passwordsEncryptionAlgorithm)) {
+
+			String password = RandomTestUtil.randomString(14);
+
+			return _userLocalService.updatePassword(
+				user.getUserId(), password, password, false, false);
+		}
+	}
+
 	private SafeCloseable _updateSecuritySendPasswordResetLinkWithSafeCloseable(
 			long companyId, boolean sendPasswordResetLink)
 		throws Exception {
@@ -3309,8 +3643,6 @@ public class UserLocalServiceTest {
 	@Inject
 	private AssetEntryLocalService _assetEntryLocalService;
 
-	private AuditMessageProcessor _auditMessageProcessor;
-	private BundleActivator _bundleActivator;
 	private BundleContext _bundleContext;
 	private Company _company;
 
@@ -3333,9 +3665,10 @@ public class UserLocalServiceTest {
 	private PortletPreferencesLocalService _portletPreferencesLocalService;
 
 	@Inject
-	private RoleLocalService _roleLocalService;
+	private RememberMeTokenLocalService _rememberMeTokenLocalService;
 
-	private ServiceRegistration<AuditMessageProcessor> _serviceRegistration;
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private SystemEventLocalService _systemEventLocalService;
@@ -3362,49 +3695,5 @@ public class UserLocalServiceTest {
 
 	@Inject
 	private WorkflowTaskManager _workflowTaskManager;
-
-	private class TestAuditMessageProcessor implements AuditMessageProcessor {
-
-		@Override
-		public void process(AuditMessage auditMessage) {
-			Assert.assertNotNull(auditMessage);
-
-			JSONObject additionalInfoJSONObject =
-				auditMessage.getAdditionalInfo();
-
-			String authType = String.valueOf(
-				additionalInfoJSONObject.get("authType"));
-
-			Assert.assertEquals("emailAddress", authType);
-
-			String reason = String.valueOf(
-				additionalInfoJSONObject.get("reason"));
-
-			Assert.assertEquals("User does not exist", reason);
-
-			Assert.assertEquals(
-				EventTypes.LOGIN_DNE, auditMessage.getEventType());
-		}
-
-	}
-
-	private class UserLocalServiceTestBundleActivator
-		implements BundleActivator {
-
-		@Override
-		public void start(BundleContext bundleContext) {
-			_serviceRegistration = _bundleContext.registerService(
-				AuditMessageProcessor.class, _auditMessageProcessor,
-				HashMapDictionaryBuilder.<String, Object>put(
-					"eventTypes", EventTypes.LOGIN_DNE
-				).build());
-		}
-
-		@Override
-		public void stop(BundleContext bundleContext) {
-			_serviceRegistration.unregister();
-		}
-
-	}
 
 }

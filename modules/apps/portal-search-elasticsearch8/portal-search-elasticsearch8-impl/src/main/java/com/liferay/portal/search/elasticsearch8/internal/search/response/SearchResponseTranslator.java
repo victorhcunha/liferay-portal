@@ -8,6 +8,8 @@ package com.liferay.portal.search.elasticsearch8.internal.search.response;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.aggregations.Aggregate;
 import co.elastic.clients.elasticsearch._types.aggregations.Buckets;
+import co.elastic.clients.elasticsearch._types.aggregations.FilterAggregate;
+import co.elastic.clients.elasticsearch._types.aggregations.SamplerAggregate;
 import co.elastic.clients.elasticsearch._types.aggregations.StringTermsAggregate;
 import co.elastic.clients.elasticsearch._types.aggregations.StringTermsBucket;
 import co.elastic.clients.elasticsearch._types.aggregations.TopHitsAggregate;
@@ -24,6 +26,7 @@ import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.GroupBy;
 import com.liferay.portal.kernel.search.Hits;
+import com.liferay.portal.kernel.search.HitsImpl;
 import com.liferay.portal.kernel.search.Stats;
 import com.liferay.portal.kernel.search.StatsResults;
 import com.liferay.portal.kernel.search.facet.Facet;
@@ -33,10 +36,10 @@ import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
-import com.liferay.portal.search.elasticsearch8.internal.facet.FacetCollectorFactory;
+import com.liferay.portal.search.elasticsearch8.internal.facet.FacetCollectorFactoryUtil;
 import com.liferay.portal.search.elasticsearch8.internal.facet.FacetUtil;
 import com.liferay.portal.search.elasticsearch8.internal.groupby.GroupByTranslator;
-import com.liferay.portal.search.elasticsearch8.internal.stats.StatsTranslator;
+import com.liferay.portal.search.elasticsearch8.internal.stats.StatsTranslatorUtil;
 import com.liferay.portal.search.elasticsearch8.internal.util.ConversionUtil;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchRequest;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchResponse;
@@ -48,6 +51,7 @@ import com.liferay.portal.search.stats.StatsRequest;
 import com.liferay.portal.search.stats.StatsRequestBuilder;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,7 +72,9 @@ public class SearchResponseTranslator {
 
 		hits.setSearchTime((float)(responseBody.took() / 1000.0));
 
-		_updateFacetCollectors(searchSearchRequest.getFacets(), responseBody);
+		_updateFacetCollectors(
+			searchSearchRequest.getFacets(),
+			searchSearchRequest.getFacetSampleSize(), responseBody);
 
 		_updateGroupedHits(
 			searchSearchRequest.getAlternateUidFieldName(), hits,
@@ -89,7 +95,8 @@ public class SearchResponseTranslator {
 		Map<String, Aggregate> aggregates, Stats stats) {
 
 		return StatsResultsTranslator.INSTANCE.translate(
-			_statsTranslator.translateResponse(aggregates, _translate(stats)));
+			StatsTranslatorUtil.translateResponse(
+				aggregates, _translate(stats)));
 	}
 
 	private void _addInnerHitsSnippets(
@@ -172,10 +179,7 @@ public class SearchResponseTranslator {
 	private FacetCollector _getFacetCollector(
 		Map<String, Aggregate> aggregations, Facet facet) {
 
-		FacetCollectorFactory facetCollectorFactory =
-			new FacetCollectorFactory();
-
-		return facetCollectorFactory.getFacetCollector(
+		return FacetCollectorFactoryUtil.getFacetCollector(
 			aggregations.get(FacetUtil.getAggregationName(facet)),
 			FacetUtil.getAggregationName(facet));
 	}
@@ -241,12 +245,36 @@ public class SearchResponseTranslator {
 	}
 
 	private void _updateFacetCollectors(
-		Map<String, Facet> facets, ResponseBody<JsonData> responseBody) {
+		Map<String, Facet> facets, Integer facetSampleSize,
+		ResponseBody<JsonData> responseBody) {
 
 		Map<String, Aggregate> aggregations = responseBody.aggregations();
 
 		if (aggregations == null) {
 			return;
+		}
+
+		if ((facetSampleSize != null) &&
+			aggregations.containsKey(FacetUtil.SAMPLER_AGGREGATION_NAME)) {
+
+			Aggregate aggregate = aggregations.get(
+				FacetUtil.SAMPLER_AGGREGATION_NAME);
+
+			if (aggregate.isFilter()) {
+				FilterAggregate filterAggregate = aggregate.filter();
+
+				Map<String, Aggregate> filterAggregations =
+					filterAggregate.aggregations();
+
+				aggregate = filterAggregations.get(
+					FacetUtil.SAMPLER_AGGREGATION_NAME);
+			}
+
+			SamplerAggregate samplerAggregate = aggregate.sampler();
+
+			aggregations = new HashMap<>(aggregations);
+
+			aggregations.putAll(samplerAggregate.aggregations());
 		}
 
 		for (Facet facet : facets.values()) {
@@ -344,7 +372,5 @@ public class SearchResponseTranslator {
 			hits.addStatsResults(getStatsResults(aggregations, stats));
 		}
 	}
-
-	private final StatsTranslator _statsTranslator = new StatsTranslator();
 
 }

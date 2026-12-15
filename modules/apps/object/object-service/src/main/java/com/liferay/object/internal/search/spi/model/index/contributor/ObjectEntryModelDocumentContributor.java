@@ -241,8 +241,7 @@ public class ObjectEntryModelDocumentContributor
 			return;
 		}
 
-		if (StringUtil.equals(
-				objectField.getBusinessType(),
+		if (objectField.compareBusinessType(
 				ObjectFieldConstants.BUSINESS_TYPE_ASSIGNEE) &&
 			(fieldValue instanceof Map)) {
 
@@ -274,8 +273,7 @@ public class ObjectEntryModelDocumentContributor
 				}
 			}
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
 
 			long fileEntryId = GetterUtil.getLong(fieldValue);
@@ -297,37 +295,40 @@ public class ObjectEntryModelDocumentContributor
 
 			fieldValue = _getFileName(fileEntryId, objectDefinition);
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_LOCATION) &&
 				 (fieldValue instanceof Map)) {
 
 			Map<String, Serializable> locationMap =
 				(Map<String, Serializable>)fieldValue;
 
+			String address = MapUtil.getString(locationMap, "address");
+
+			if (Validator.isNull(address)) {
+				return;
+			}
+
 			document.addGeoLocation(
 				fieldName + "_geolocation",
 				MapUtil.getDouble(locationMap, "latitude"),
 				MapUtil.getDouble(locationMap, "longitude"));
 
-			fieldValue = MapUtil.getString(locationMap, "address");
+			fieldValue = address;
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_RICH_TEXT)) {
 
 			fieldValue = HtmlParserUtil.extractText(
 				GetterUtil.getString(fieldValue));
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_MULTISELECT_PICKLIST)) {
 
 			String valueString = null;
 
 			if (fieldValue instanceof List) {
-				valueString = ListUtil.toString(
-					(List)fieldValue, (String)null, StringPool.COMMA_AND_SPACE);
+				valueString = StringUtil.merge(
+					(List)fieldValue, StringPool.COMMA_AND_SPACE);
 			}
 			else {
 				valueString = String.valueOf(fieldValue);
@@ -346,8 +347,7 @@ public class ObjectEntryModelDocumentContributor
 
 			fieldValue = valueString;
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_PICKLIST) &&
 				 (fieldValue instanceof ListEntry)) {
 
@@ -355,8 +355,7 @@ public class ObjectEntryModelDocumentContributor
 
 			fieldValue = listEntry.getKey();
 		}
-		else if (StringUtil.equals(
-					objectField.getBusinessType(),
+		else if (objectField.compareBusinessType(
 					ObjectFieldConstants.BUSINESS_TYPE_PRECISION_DECIMAL)) {
 
 			fieldValue = BigDecimalUtil.stripTrailingZeros(
@@ -518,8 +517,7 @@ public class ObjectEntryModelDocumentContributor
 			values = objectEntry.getIndexedValues();
 
 			for (ObjectField objectField : nestedIndexedObjectFields) {
-				if (StringUtil.equals(
-						objectField.getBusinessType(),
+				if (objectField.compareBusinessType(
 						ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
 
 					long fileEntryId = GetterUtil.getLong(
@@ -613,12 +611,18 @@ public class ObjectEntryModelDocumentContributor
 
 			document.addDate("cmpDueDate", (Timestamp)values.get("dueDate"));
 			document.addKeyword(
+				"cmpParentTaskId",
+				MapUtil.getLong(values, "r_cmpTaskToCMPTasks_c_cmpTaskId"));
+			document.addKeyword(
 				"cmpProjectManagerUserId",
 				MapUtil.getLong(values, "r_userToCMPProjectManager_userId"));
 			document.addKeyword(
 				"cmpProjectSponsorUserId",
 				MapUtil.getLong(values, "r_userToCMPProjectSponsor_userId"));
 			document.addKeyword("cmpState", MapUtil.getString(values, "state"));
+			document.addKeyword(
+				"cmpSubtask",
+				MapUtil.getLong(values, "r_cmpTaskToCMPTasks_c_cmpTaskId") > 0);
 			document.addKeyword(
 				"cmpTaskCMPProjectId",
 				MapUtil.getLong(
@@ -686,6 +690,12 @@ public class ObjectEntryModelDocumentContributor
 				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_FILES)) {
 
 			return "files";
+		}
+
+		if (externalReferenceCode.equals(
+				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS)) {
+
+			return "products";
 		}
 
 		return null;
@@ -846,17 +856,7 @@ public class ObjectEntryModelDocumentContributor
 	private ObjectEntryFolder _getRootObjectEntryFolder(
 		ObjectEntryFolder objectEntryFolder) {
 
-		if (objectEntryFolder == null) {
-			return null;
-		}
-
-		if (Objects.equals(
-				objectEntryFolder.getExternalReferenceCode(),
-				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS) ||
-			Objects.equals(
-				objectEntryFolder.getExternalReferenceCode(),
-				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_FILES)) {
-
+		if (objectEntryFolder.isRoot()) {
 			return objectEntryFolder;
 		}
 

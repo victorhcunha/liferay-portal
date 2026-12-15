@@ -13,6 +13,7 @@ import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.reports.engine.console.model.Entry;
 
+import java.io.InputStream;
 import java.io.Serializable;
 
 import java.util.List;
@@ -64,24 +65,6 @@ public class EntryLocalServiceUtil {
 			userId, groupId, definitionId, format, schedulerRequest, startDate,
 			endDate, repeating, recurrence, emailNotifications, emailDelivery,
 			portletId, pageURL, reportName, reportParameters, serviceContext);
-	}
-
-	public static void addEntryResources(
-			Entry entry, boolean addCommunityPermissions,
-			boolean addGuestPermissions)
-		throws PortalException {
-
-		getService().addEntryResources(
-			entry, addCommunityPermissions, addGuestPermissions);
-	}
-
-	public static void addEntryResources(
-			Entry entry, String[] communityPermissions,
-			String[] guestPermissions)
-		throws PortalException {
-
-		getService().addEntryResources(
-			entry, communityPermissions, guestPermissions);
 	}
 
 	/**
@@ -239,10 +222,6 @@ public class EntryLocalServiceUtil {
 		return getService().fetchEntry(entryId);
 	}
 
-	public static void generateReport(long entryId) throws PortalException {
-		getService().generateReport(entryId);
-	}
-
 	public static void generateReport(long entryId, String reportName)
 		throws PortalException {
 
@@ -253,6 +232,13 @@ public class EntryLocalServiceUtil {
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
+	}
+
+	public static InputStream getAttachmentAsStream(
+			long companyId, String fileName)
+		throws PortalException {
+
+		return getService().getAttachmentAsStream(companyId, fileName);
 	}
 
 	public static String[] getAttachmentsFileNames(Entry entry) {
@@ -371,4 +357,4 @@ public class EntryLocalServiceUtil {
 		new Snapshot<>(EntryLocalServiceUtil.class, EntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-516966523
+// LIFERAY-SERVICE-BUILDER-HASH:1253277509

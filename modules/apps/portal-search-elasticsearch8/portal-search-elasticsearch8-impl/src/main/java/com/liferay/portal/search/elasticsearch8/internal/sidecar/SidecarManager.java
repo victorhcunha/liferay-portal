@@ -10,13 +10,13 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.elasticsearch8.internal.configuration.ElasticsearchConfigurationObserver;
 import com.liferay.portal.search.elasticsearch8.internal.configuration.ElasticsearchConfigurationWrapper;
 import com.liferay.portal.search.elasticsearch8.internal.connection.ElasticsearchConnection;
 import com.liferay.portal.search.elasticsearch8.internal.connection.ElasticsearchConnectionManager;
 import com.liferay.portal.search.elasticsearch8.internal.connection.constants.ConnectionConstants;
 import com.liferay.portal.search.elasticsearch8.internal.sidecar.constants.SidecarConstants;
-import com.liferay.portal.search.elasticsearch8.internal.util.ResourceUtil;
 
 import java.io.File;
 
@@ -33,7 +33,7 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author Tina Tian
  */
-@Component(enabled = true, service = {})
+@Component(service = {})
 public class SidecarManager implements ElasticsearchConfigurationObserver {
 
 	@Override
@@ -87,19 +87,17 @@ public class SidecarManager implements ElasticsearchConfigurationObserver {
 						"connection in the Control Panel."));
 			}
 
-			if (_sidecar != null) {
-				_sidecar.stop();
-			}
-
 			Path workPath = Paths.get(PropsValues.LIFERAY_HOME);
 
-			_sidecar = new Sidecar(
+			Sidecar sidecar = new Sidecar(
 				elasticsearchConfigurationWrapper, processExecutor,
 				_resolveHomePath(workPath), this, processFile, workPath);
 
 			ElasticsearchConnection.Builder builder =
 				new ElasticsearchConnection.Builder(
-					() -> new String[] {_sidecar.getNetworkHostAddress()});
+					() -> new String[] {sidecar.getNetworkHostAddress()});
+
+			Sidecar previousSidecar = _sidecar;
 
 			builder.active(
 				true
@@ -112,10 +110,18 @@ public class SidecarManager implements ElasticsearchConfigurationObserver {
 			).maxConnectionsPerRoute(
 				elasticsearchConfigurationWrapper.maxConnectionsPerRoute()
 			).postCloseRunnable(
-				_sidecar::stop
+				sidecar::stop
 			).preConnectRunnable(
-				_sidecar::start
+				() -> {
+					if (previousSidecar != null) {
+						previousSidecar.stop();
+					}
+
+					sidecar.start();
+				}
 			);
+
+			_sidecar = sidecar;
 
 			elasticsearchConnectionManager.addElasticsearchConnection(
 				builder.build());
@@ -147,7 +153,7 @@ public class SidecarManager implements ElasticsearchConfigurationObserver {
 		String sidecarHome = elasticsearchConfigurationWrapper.sidecarHome();
 
 		if (sidecarHome.equals("elasticsearch-sidecar")) {
-			String versionNumber = ResourceUtil.getResourceAsString(
+			String versionNumber = StringUtil.read(
 				getClass(), SidecarConstants.SIDECAR_VERSION_FILE_NAME);
 
 			sidecarHome = sidecarHome + "/" + versionNumber;

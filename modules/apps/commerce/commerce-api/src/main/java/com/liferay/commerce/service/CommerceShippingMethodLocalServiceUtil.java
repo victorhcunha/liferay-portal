@@ -48,20 +48,6 @@ public class CommerceShippingMethodLocalServiceUtil {
 	}
 
 	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static com.liferay.commerce.model.CommerceAddressRestriction
-			addCommerceAddressRestriction(
-				long commerceShippingMethodId, long countryId,
-				com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().addCommerceAddressRestriction(
-			commerceShippingMethodId, countryId, serviceContext);
-	}
-
-	/**
 	 * Adds the commerce shipping method to the database. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -78,15 +64,16 @@ public class CommerceShippingMethodLocalServiceUtil {
 	}
 
 	public static CommerceShippingMethod addCommerceShippingMethod(
-			long userId, long groupId, Map<java.util.Locale, String> nameMap,
+			String externalReferenceCode, long userId, long groupId,
+			Map<java.util.Locale, String> nameMap,
 			Map<java.util.Locale, String> descriptionMap, boolean active,
 			String engineKey, java.io.File imageFile, double priority,
 			String trackingURL)
 		throws PortalException {
 
 		return getService().addCommerceShippingMethod(
-			userId, groupId, nameMap, descriptionMap, active, engineKey,
-			imageFile, priority, trackingURL);
+			externalReferenceCode, userId, groupId, nameMap, descriptionMap,
+			active, engineKey, imageFile, priority, trackingURL);
 	}
 
 	/**
@@ -286,24 +273,6 @@ public class CommerceShippingMethodLocalServiceUtil {
 		return getService().getActionableDynamicQuery();
 	}
 
-	public static List<com.liferay.commerce.model.CommerceAddressRestriction>
-		getCommerceAddressRestrictions(
-			long commerceShippingMethodId, int start, int end,
-			OrderByComparator
-				<com.liferay.commerce.model.CommerceAddressRestriction>
-					orderByComparator) {
-
-		return getService().getCommerceAddressRestrictions(
-			commerceShippingMethodId, start, end, orderByComparator);
-	}
-
-	public static int getCommerceAddressRestrictionsCount(
-		long commerceShippingMethodId) {
-
-		return getService().getCommerceAddressRestrictionsCount(
-			commerceShippingMethodId);
-	}
-
 	/**
 	 * Returns the commerce shipping method with the primary key.
 	 *
@@ -374,10 +343,6 @@ public class CommerceShippingMethodLocalServiceUtil {
 	 */
 	public static int getCommerceShippingMethodsCount() {
 		return getService().getCommerceShippingMethodsCount();
-	}
-
-	public static int getCommerceShippingMethodsCount(long groupId) {
-		return getService().getCommerceShippingMethodsCount(groupId);
 	}
 
 	public static int getCommerceShippingMethodsCount(
@@ -457,4 +422,4 @@ public class CommerceShippingMethodLocalServiceUtil {
 			CommerceShippingMethodLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-581278433
+// LIFERAY-SERVICE-BUILDER-HASH:461333920

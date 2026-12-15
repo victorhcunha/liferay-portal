@@ -11,8 +11,6 @@ import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {OrderedMap} from 'immutable';
 import {Provider} from 'react-redux';
 
-jest.unmock('react-dom');
-
 const defaultProps = {
 	channelId: 'ch-1',
 	groupId: 'gp-1',
@@ -42,7 +40,7 @@ describe('SelectCategoryFromModal', () => {
 				<DefaultComponent selectedCategories={[]} />
 			);
 
-			expect(getByText(/add category/i)).toBeTruthy();
+			expect(getByText(/add category/i)).toBeInTheDocument();
 		});
 
 		it('should not render labels or clear button when there are no categories', () => {
@@ -66,17 +64,17 @@ describe('SelectCategoryFromModal', () => {
 				<DefaultComponent selectedCategories={selectedCategories} />
 			);
 
-			expect(getByText('Category One')).toBeTruthy();
-			expect(getByText('Category Two')).toBeTruthy();
+			expect(getByText('Category One')).toBeInTheDocument();
+			expect(getByText('Category Two')).toBeInTheDocument();
 		});
 
-		it('should render a select button and a clear button', () => {
+		it('should render an add category button and a clear button', () => {
 			const {getByLabelText, getByText} = render(
 				<DefaultComponent selectedCategories={selectedCategories} />
 			);
 
-			expect(getByText(/select/i)).toBeTruthy();
-			expect(getByLabelText(/clear/i)).toBeTruthy();
+			expect(getByText(/add category/i)).toBeInTheDocument();
+			expect(getByLabelText(/clear/i)).toBeInTheDocument();
 		});
 	});
 
@@ -91,14 +89,14 @@ describe('SelectCategoryFromModal', () => {
 			expect(isModalOpen()).toBe(true);
 		});
 
-		it('should open the modal when clicking select from non-empty state', () => {
+		it('should open the modal when clicking add category from non-empty state', () => {
 			const {getByText} = render(
 				<DefaultComponent
 					selectedCategories={[{id: 'cat-1', name: 'Cat 1'}]}
 				/>
 			);
 
-			fireEvent.click(getByText(/select/i));
+			fireEvent.click(getByText(/add category/i));
 
 			expect(isModalOpen()).toBe(true);
 		});
@@ -110,7 +108,7 @@ describe('SelectCategoryFromModal', () => {
 				<DefaultComponent selectedCategories={selectedCategories} />
 			);
 
-			fireEvent.click(getByText(/select/i));
+			fireEvent.click(getByText(/add category/i));
 
 			expect(getModalProps().initialSelectedItems).toEqual(
 				selectedCategories

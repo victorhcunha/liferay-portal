@@ -6,8 +6,9 @@
 		top: var(--control-menu-container-height);
 	}
 
-	body.product-menu-open & {
-		left: 320px + $frame-size;
+	body.product-menu-open &,
+	body.product-menu-unified-sidebar.c-slideout-shown & {
+		left: calc(var(--product-menu-width, 320px) + #{$frame-size});
 	}
 }
 

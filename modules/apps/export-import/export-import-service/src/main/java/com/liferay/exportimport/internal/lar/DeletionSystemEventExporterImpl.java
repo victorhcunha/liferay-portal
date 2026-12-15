@@ -9,7 +9,7 @@ import com.liferay.exportimport.internal.data.handler.BatchEnginePortletDataHand
 import com.liferay.exportimport.internal.data.handler.BatchEnginePortletDataHandlerRegistryUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportDateUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportPathUtil;
-import com.liferay.exportimport.kernel.lar.ExportImportProcessCallbackRegistry;
+import com.liferay.exportimport.kernel.lar.ExportImportProcessCallbackUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.lar.ManifestSummary;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
@@ -152,7 +152,7 @@ public class DeletionSystemEventExporterImpl
 		if (ListUtil.isNotEmpty(systemEvents) &&
 			ExportImportThreadLocal.isStagingInProcess()) {
 
-			_exportImportProcessCallbackRegistry.registerCallback(
+			ExportImportProcessCallbackUtil.registerCallback(
 				portletDataContext.getExportImportProcessId(),
 				new DeleteSystemEventsCallable(
 					TransformUtil.transform(
@@ -239,6 +239,17 @@ public class DeletionSystemEventExporterImpl
 				}
 
 				String className = stagedModelType.getClassName();
+
+				if (BatchEnginePortletDataHandlerRegistryUtil.hasByClassName(
+						className, portletDataContext.getCompanyId()) &&
+					!BatchEnginePortletDataHandlerRegistryUtil.
+						isCompanyGroupDeletionSystemEvents(
+							portletDataContext, className)) {
+
+					conjunction.add(
+						groupIdProperty.eq(
+							portletDataContext.getScopeGroupId()));
+				}
 
 				if (className.equals(Layout.class.getName())) {
 					Property extraDataProperty = PropertyFactoryUtil.forName(
@@ -381,10 +392,6 @@ public class DeletionSystemEventExporterImpl
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		DeletionSystemEventExporterImpl.class);
-
-	@Reference
-	private ExportImportProcessCallbackRegistry
-		_exportImportProcessCallbackRegistry;
 
 	@Reference
 	private JSONFactory _jsonFactory;

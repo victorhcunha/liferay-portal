@@ -4,83 +4,108 @@
  */
 
 import ClayLoadingIndicator from '@clayui/loading-indicator';
+import {useField} from 'formik';
 import React from 'react';
 
-import {ExportImportProcess} from '../types/exportImportProcess';
 import {PortletDataHandlerSection} from '../types/portletDataHandler';
+import {selectAllLayouts} from '../utils/contentSelection';
 import {PageTreeModalConfiguration} from './PageTreeModal';
 import SectionHeader from './SectionHeader';
-import {DateFilterValues} from './date_filter';
+import {DateFilterValues, toDateFilter} from './date_filter';
 import {
 	FormikFieldCheckbox,
 	FormikFieldContentSelector,
 	FormikFieldDateFilter,
 } from './forms/formik';
 
+import type {ContentSelection} from './forms/content_selector/ContentSelector';
+
 const LABEL_ID = 'dataSelection-label';
 
-export default function DataSelection({
-	commentsAndRatingsEnabled = false,
-	deletionCount = 0,
-	deletionsDescription,
-	deletionsLabel,
-	itemsCount,
-	lastPublishDate,
-	loading = false,
-	onApplyFilter,
-	pageTreeModalConfiguration,
-	permissionsDescription,
-	permissionsLabel,
-	portletDataHandlerSections,
-	process = 'export',
-	subtitle,
-	timeZoneId,
-}: {
+type Props = {
 	commentsAndRatingsEnabled?: boolean;
-	deletionCount?: number;
-	deletionsDescription: string;
-	deletionsLabel: string;
-	itemsCount?: number;
-	lastPublishDate?: string;
 	loading?: boolean;
-	onApplyFilter: (dateFilterValues: DateFilterValues) => void;
 	pageTreeModalConfiguration: PageTreeModalConfiguration;
-	permissionsDescription: string;
-	permissionsLabel: string;
 	portletDataHandlerSections: PortletDataHandlerSection[];
-	process?: ExportImportProcess;
 	subtitle: string;
 	timeZoneId: string;
-}) {
+	title?: string;
+} & (
+	| {
+			deletionCount?: number;
+			deletionsDescription: string;
+			deletionsLabel: string;
+			itemsCount?: number;
+			onApplyFilter: (dateFilterValues: DateFilterValues) => void;
+			permissionsDescription: string;
+			permissionsLabel: string;
+			process: 'export' | 'publish';
+	  }
+	| {
+			deletionCount?: never;
+			deletionsDescription?: never;
+			deletionsLabel?: never;
+			itemsCount?: never;
+			onApplyFilter?: never;
+			permissionsDescription?: never;
+			permissionsLabel?: never;
+			process: 'sync';
+	  }
+);
+
+export default function DataSelection(props: Props) {
+	const {
+		commentsAndRatingsEnabled = false,
+		loading = false,
+		pageTreeModalConfiguration,
+		portletDataHandlerSections,
+		process,
+		subtitle,
+		timeZoneId,
+		title = Liferay.Language.get('data-selection'),
+	} = props;
+
+	const [{value: contentSelection}, , contentSelectionHelpers] = useField<
+		ContentSelection | null | undefined
+	>('contentSelection');
+	const [{value: dateFilterValues}] =
+		useField<DateFilterValues>('dateFilterValues');
+
 	return (
 		<>
-			<SectionHeader
-				id={LABEL_ID}
-				subtitle={subtitle}
-				title={Liferay.Language.get('data-selection')}
-			/>
+			<SectionHeader id={LABEL_ID} subtitle={subtitle} title={title} />
 
-			<FormikFieldCheckbox
-				description={permissionsDescription}
-				label={permissionsLabel}
-				name="permissions"
-			/>
+			{props.process !== 'sync' && (
+				<>
+					<FormikFieldCheckbox
+						description={props.permissionsDescription}
+						label={props.permissionsLabel}
+						name="permissions"
+					/>
 
-			{deletionCount > 0 && (
-				<FormikFieldCheckbox
-					description={deletionsDescription}
-					label={deletionsLabel}
-					name="deletions"
-				/>
+					{!!props.deletionCount && (
+						<FormikFieldCheckbox
+							description={props.deletionsDescription}
+							label={props.deletionsLabel}
+							name="deletions"
+						/>
+					)}
+
+					<FormikFieldDateFilter
+						itemsCount={props.itemsCount}
+						name="dateFilterValues"
+						onApplyFilter={(appliedDateFilterValues) => {
+							contentSelectionHelpers.setValue(
+								selectAllLayouts(contentSelection)
+							);
+
+							props.onApplyFilter(appliedDateFilterValues);
+						}}
+						process={process}
+						timeZoneId={timeZoneId}
+					/>
+				</>
 			)}
-
-			<FormikFieldDateFilter
-				itemsCount={itemsCount}
-				lastPublishDate={lastPublishDate}
-				name="dateFilterValues"
-				onApplyFilter={onApplyFilter}
-				timeZoneId={timeZoneId}
-			/>
 
 			<div className="sr-only" role="status">
 				{loading
@@ -96,7 +121,16 @@ export default function DataSelection({
 						aria-labelledby={LABEL_ID}
 						commentsAndRatingsEnabled={commentsAndRatingsEnabled}
 						name="contentSelection"
-						pageTreeModalConfiguration={pageTreeModalConfiguration}
+						pageTreeModalConfiguration={{
+							...pageTreeModalConfiguration,
+							dateFilter:
+								props.process === 'sync'
+									? undefined
+									: toDateFilter(
+											dateFilterValues,
+											timeZoneId
+										),
+						}}
 						portletDataHandlerSections={portletDataHandlerSections}
 						process={process}
 					/>

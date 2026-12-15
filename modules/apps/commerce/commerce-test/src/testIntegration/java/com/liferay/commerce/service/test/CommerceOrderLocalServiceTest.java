@@ -5,6 +5,7 @@
 
 package com.liferay.commerce.service.test;
 
+import com.liferay.account.constants.AccountConstants;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.commerce.account.test.util.CommerceAccountTestUtil;
@@ -13,6 +14,8 @@ import com.liferay.commerce.constants.CommerceOrderConstants;
 import com.liferay.commerce.context.CommerceContext;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.test.util.CommerceCurrencyTestUtil;
+import com.liferay.commerce.exception.CommerceOrderStatusException;
+import com.liferay.commerce.exception.NoSuchOrderException;
 import com.liferay.commerce.inventory.model.CommerceInventoryWarehouse;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
@@ -45,6 +48,9 @@ import com.liferay.commerce.term.service.CommerceTermEntryLocalService;
 import com.liferay.commerce.test.util.CommerceInventoryTestUtil;
 import com.liferay.commerce.test.util.CommerceTestUtil;
 import com.liferay.commerce.test.util.context.TestCommerceContext;
+import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.Address;
@@ -58,12 +64,15 @@ import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.test.AssertUtils;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.BigDecimalUtil;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Time;
@@ -185,7 +194,7 @@ public class CommerceOrderLocalServiceTest {
 
 		CommerceShippingMethod commerceShippingMethod =
 			_commerceShippingMethodLocalService.addCommerceShippingMethod(
-				_user.getUserId(), _commerceChannel.getGroupId(),
+				null, _user.getUserId(), _commerceChannel.getGroupId(),
 				Collections.singletonMap(
 					LocaleUtil.US, RandomTestUtil.randomString()),
 				Collections.singletonMap(
@@ -336,9 +345,6 @@ public class CommerceOrderLocalServiceTest {
 			commerceOrder.getAttachmentFileEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			attachmentFileEntries.toString(), 1, attachmentFileEntries.size());
-
 		FileEntry fileEntry2 = attachmentFileEntries.get(0);
 
 		Assert.assertEquals(
@@ -347,6 +353,9 @@ public class CommerceOrderLocalServiceTest {
 		Assert.assertEquals(
 			fileEntry1.getFileEntryId(), fileEntry2.getFileEntryId());
 		Assert.assertEquals(folder.getFolderId(), fileEntry2.getFolderId());
+
+		Assert.assertEquals(
+			attachmentFileEntries.toString(), 1, attachmentFileEntries.size());
 	}
 
 	@Test
@@ -450,26 +459,27 @@ public class CommerceOrderLocalServiceTest {
 				_commerceOrder.getCommerceOrderId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			commerceOrderItems.toString(), 1, commerceOrderItems.size());
-
 		CommerceOrderItem commerceOrderItem = commerceOrderItems.get(0);
 
 		Assert.assertTrue(
 			BigDecimalUtil.eq(
 				commerceOrderItem.getQuantity(), BigDecimal.valueOf(2)));
+
+		Assert.assertEquals(
+			commerceOrderItems.toString(), 1, commerceOrderItems.size());
 	}
 
 	@Test
+	@TestInfo("LPD-115724")
 	public void testDeleteCommerceOrderAttachment() throws Exception {
 		frutillaRule.scenario(
 			"Delete an attachment from an order"
 		).given(
 			"An order with an attachment"
 		).when(
-			"I delete the attachment"
+			"I delete file entries through the order"
 		).then(
-			"The file entry does not exist anymore"
+			"Only the attachment of the order is deleted"
 		);
 
 		_accountEntry = CommerceAccountTestUtil.addPersonAccountEntry(
@@ -477,26 +487,58 @@ public class CommerceOrderLocalServiceTest {
 			ServiceContextTestUtil.getServiceContext(
 				_group.getGroupId(), _user.getUserId()));
 
-		CommerceOrder commerceOrder =
+		CommerceOrder commerceOrder1 =
 			_commerceOrderLocalService.addCommerceOrder(
 				_user.getUserId(), _commerceChannel.getGroupId(),
 				_accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
 				0);
 
-		FileEntry fileEntry = _commerceOrderLocalService.addAttachmentFileEntry(
-			RandomTestUtil.randomString(), _user.getUserId(),
-			commerceOrder.getCommerceOrderId(), RandomTestUtil.randomString(),
-			new ByteArrayInputStream("Liferay".getBytes()));
-
-		LocalRepository localRepository = commerceOrder.getLocalRepository();
+		LocalRepository localRepository = commerceOrder1.getLocalRepository();
 
 		Assert.assertNotNull(localRepository);
 
+		long fileEntryId = RandomTestUtil.nextLong();
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " + fileEntryId,
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntryId, commerceOrder1.getCommerceOrderId()));
+
+		Group group = GroupTestUtil.addGroup();
+
+		FileEntry fileEntry1 = _dlAppLocalService.addFileEntry(
+			null, _user.getUserId(), group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), ContentTypes.TEXT_PLAIN,
+			RandomTestUtil.randomString(), StringPool.BLANK, StringPool.BLANK,
+			StringPool.BLANK, RandomTestUtil.randomBytes(), null, null, null,
+			ServiceContextTestUtil.getServiceContext(
+				group.getGroupId(), _user.getUserId()));
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " +
+				fileEntry1.getFileEntryId(),
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntry1.getFileEntryId(),
+				commerceOrder1.getCommerceOrderId()));
+
+		Assert.assertNotNull(
+			_dlAppLocalService.fetchFileEntry(fileEntry1.getFileEntryId()));
+
+		FileEntry fileEntry2 =
+			_commerceOrderLocalService.addAttachmentFileEntry(
+				RandomTestUtil.randomString(), _user.getUserId(),
+				commerceOrder1.getCommerceOrderId(),
+				RandomTestUtil.randomString(),
+				new ByteArrayInputStream("Liferay".getBytes()));
+
 		_commerceOrderLocalService.deleteAttachmentFileEntry(
-			fileEntry.getFileEntryId(), commerceOrder.getCommerceOrderId());
+			fileEntry2.getFileEntryId(), commerceOrder1.getCommerceOrderId());
 
 		List<FileEntry> attachmentFileEntries =
-			commerceOrder.getAttachmentFileEntries(
+			commerceOrder1.getAttachmentFileEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
@@ -504,7 +546,31 @@ public class CommerceOrderLocalServiceTest {
 
 		Assert.assertNull(
 			localRepository.fetchFileEntryByExternalReferenceCode(
-				fileEntry.getExternalReferenceCode()));
+				fileEntry2.getExternalReferenceCode()));
+
+		CommerceOrder commerceOrder2 =
+			_commerceOrderLocalService.addCommerceOrder(
+				_user.getUserId(), _commerceChannel.getGroupId(),
+				_accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
+				0);
+
+		FileEntry fileEntry3 =
+			_commerceOrderLocalService.addAttachmentFileEntry(
+				RandomTestUtil.randomString(), _user.getUserId(),
+				commerceOrder2.getCommerceOrderId(),
+				RandomTestUtil.randomString(),
+				new ByteArrayInputStream(RandomTestUtil.randomBytes()));
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " +
+				fileEntry3.getFileEntryId(),
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntry3.getFileEntryId(),
+				commerceOrder1.getCommerceOrderId()));
+
+		Assert.assertNotNull(
+			_dlAppLocalService.fetchFileEntry(fileEntry3.getFileEntryId()));
 	}
 
 	@Test
@@ -603,6 +669,76 @@ public class CommerceOrderLocalServiceTest {
 			commerceOrders.toString(), commerceOrder1, commerceOrders.get(0));
 		Assert.assertEquals(
 			commerceOrders.toString(), commerceOrder2, commerceOrders.get(1));
+	}
+
+	@Test
+	@TestInfo("LPD-119781")
+	public void testMergeGuestCommerceOrder() throws Exception {
+		CommerceOrder commerceOrder1 = CommerceTestUtil.addB2BCommerceOrder(
+			_commerceChannel.getSiteGroupId(), _user.getUserId(),
+			_commerceOrder.getCommerceAccountId(),
+			_commerceCurrency.getCommerceCurrencyId());
+
+		Assert.assertThrows(
+			NoSuchOrderException.class,
+			() -> _commerceOrderLocalService.mergeGuestCommerceOrder(
+				_user.getUserId(), commerceOrder1.getCommerceOrderId(),
+				_commerceOrder.getCommerceOrderId(), _commerceContext,
+				_serviceContext));
+		Assert.assertNotNull(
+			_commerceOrderLocalService.fetchCommerceOrder(
+				commerceOrder1.getCommerceOrderId()));
+
+		commerceOrder1.setOrderStatus(
+			CommerceOrderConstants.ORDER_STATUS_PENDING);
+
+		_commerceOrderLocalService.updateCommerceOrder(commerceOrder1);
+
+		CommerceOrder commerceOrder2 =
+			_commerceOrderLocalService.addCommerceOrder(
+				_user.getUserId(), _commerceChannel.getGroupId(),
+				AccountConstants.ACCOUNT_ENTRY_ID_GUEST,
+				_commerceCurrency.getCode(), 0);
+
+		Assert.assertThrows(
+			CommerceOrderStatusException.class,
+			() -> _commerceOrderLocalService.mergeGuestCommerceOrder(
+				_user.getUserId(), commerceOrder2.getCommerceOrderId(),
+				commerceOrder1.getCommerceOrderId(), _commerceContext,
+				_serviceContext));
+		Assert.assertNotNull(
+			_commerceOrderLocalService.fetchCommerceOrder(
+				commerceOrder2.getCommerceOrderId()));
+
+		commerceOrder2.setOrderStatus(
+			CommerceOrderConstants.ORDER_STATUS_PENDING);
+
+		_commerceOrderLocalService.updateCommerceOrder(commerceOrder2);
+
+		Assert.assertThrows(
+			CommerceOrderStatusException.class,
+			() -> _commerceOrderLocalService.mergeGuestCommerceOrder(
+				_user.getUserId(), commerceOrder2.getCommerceOrderId(),
+				_commerceOrder.getCommerceOrderId(), _commerceContext,
+				_serviceContext));
+		Assert.assertNotNull(
+			_commerceOrderLocalService.fetchCommerceOrder(
+				commerceOrder2.getCommerceOrderId()));
+
+		CommerceOrder commerceOrder3 =
+			_commerceOrderLocalService.addCommerceOrder(
+				_user.getUserId(), _commerceChannel.getGroupId(),
+				AccountConstants.ACCOUNT_ENTRY_ID_GUEST,
+				_commerceCurrency.getCode(), 0);
+
+		_commerceOrderLocalService.mergeGuestCommerceOrder(
+			_user.getUserId(), commerceOrder3.getCommerceOrderId(),
+			_commerceOrder.getCommerceOrderId(), _commerceContext,
+			_serviceContext);
+
+		Assert.assertNull(
+			_commerceOrderLocalService.fetchCommerceOrder(
+				commerceOrder3.getCommerceOrderId()));
 	}
 
 	@Test
@@ -781,6 +917,10 @@ public class CommerceOrderLocalServiceTest {
 	private CPConfigurationEntryLocalService _cpConfigurationEntryLocalService;
 
 	private CPInstance _cpInstance;
+
+	@Inject
+	private DLAppLocalService _dlAppLocalService;
+
 	private Group _group;
 
 	@Inject

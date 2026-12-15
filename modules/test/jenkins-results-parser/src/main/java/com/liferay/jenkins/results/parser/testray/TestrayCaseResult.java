@@ -41,6 +41,18 @@ public class TestrayCaseResult {
 		"dueStatus { key name }", "errors", "id", "startDate"
 	};
 
+	public void cacheTestrayCaseResultURL() {
+		try {
+			getTestrayCaseResultURL();
+		}
+		catch (RuntimeException runtimeException) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to create Testray case result '", getName(), "':\n",
+					runtimeException.getMessage()));
+		}
+	}
+
 	public TestrayAttachment getBuildResultTestrayAttachment() {
 		initTestrayAttachments();
 
@@ -484,7 +496,7 @@ public class TestrayCaseResult {
 			_name = name;
 		}
 
-		private static Map<Integer, Status> _statuses = new HashMap<>();
+		private static final Map<Integer, Status> _statuses = new HashMap<>();
 
 		static {
 			for (Status status : values()) {
@@ -532,18 +544,6 @@ public class TestrayCaseResult {
 
 			propertyElement.addAttribute("name", propertyName);
 			propertyElement.addAttribute("value", propertyValue);
-		}
-	}
-
-	protected void cacheTestrayCaseResultURL() {
-		try {
-			getTestrayCaseResultURL();
-		}
-		catch (RuntimeException runtimeException) {
-			System.out.println(
-				JenkinsResultsParserUtil.combine(
-					"Unable to create Testray case result '", getName(), "':\n",
-					runtimeException.getMessage()));
 		}
 	}
 

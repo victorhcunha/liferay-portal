@@ -5,6 +5,8 @@
 
 package com.liferay.fragment.entry.processor.internal.helper;
 
+import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.fragment.constants.FragmentEntryLinkConstants;
 import com.liferay.fragment.entry.processor.helper.FragmentEntryProcessorHelper;
 import com.liferay.fragment.entry.processor.helper.InfoItemFieldMapped;
@@ -220,42 +222,6 @@ public class FragmentEntryProcessorHelperImpl
 	}
 
 	@Override
-	public long getFileEntryId(
-		long classNameId, long classPK, String fieldName, Locale locale) {
-
-		if ((classNameId == 0) || Validator.isNull(fieldName)) {
-			return 0;
-		}
-
-		String className = _portal.fetchClassName(classNameId);
-		InfoItemIdentifier infoItemIdentifier = new ClassPKInfoItemIdentifier(
-			classPK);
-
-		InfoItemObjectProvider<Object> infoItemObjectProvider =
-			_infoItemServiceRegistry.getFirstInfoItemService(
-				InfoItemObjectProvider.class, className,
-				infoItemIdentifier.getInfoItemServiceFilter());
-
-		if (infoItemObjectProvider == null) {
-			return 0;
-		}
-
-		try {
-			return _getFileEntryId(
-				className,
-				infoItemObjectProvider.getInfoItem(infoItemIdentifier),
-				fieldName, 0, locale);
-		}
-		catch (NoSuchInfoItemException noSuchInfoItemException) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(noSuchInfoItemException);
-			}
-		}
-
-		return 0;
-	}
-
-	@Override
 	public long getFileEntryId(String className, long classPK) {
 		if (!Objects.equals(className, FileEntry.class.getName())) {
 			return 0;
@@ -330,6 +296,32 @@ public class FragmentEntryProcessorHelperImpl
 	@Override
 	public long getFileEntryId(WebImage webImage) {
 		return _getFileEntryId(0, webImage.getInfoItemReference());
+	}
+
+	@Override
+	public InfoItemReference getImageFieldsInfoItemReference(long fileEntryId) {
+		DLFileEntry dlFileEntry = _dlFileEntryLocalService.fetchDLFileEntry(
+			fileEntryId);
+
+		if ((dlFileEntry == null) ||
+			Validator.isNull(dlFileEntry.getClassName()) ||
+			(dlFileEntry.getClassPK() <= 0)) {
+
+			return new InfoItemReference(
+				FileEntry.class.getName(), fileEntryId);
+		}
+
+		InfoItemFieldValuesProvider<Object> infoItemFieldValuesProvider =
+			_infoItemServiceRegistry.getFirstInfoItemService(
+				InfoItemFieldValuesProvider.class, dlFileEntry.getClassName());
+
+		if (infoItemFieldValuesProvider == null) {
+			return new InfoItemReference(
+				FileEntry.class.getName(), fileEntryId);
+		}
+
+		return new InfoItemReference(
+			dlFileEntry.getClassName(), dlFileEntry.getClassPK());
 	}
 
 	@Override
@@ -1157,7 +1149,7 @@ public class FragmentEntryProcessorHelperImpl
 			return null;
 		}
 		else if (Objects.equals(iterationType, _ITERATION_TYPE_LAST)) {
-			return list.get(list.size() - 1);
+			return list.getLast();
 		}
 
 		return list.get(0);
@@ -1216,6 +1208,9 @@ public class FragmentEntryProcessorHelperImpl
 	private static final Map<Locale, String> _defaultPatterns = new HashMap<>();
 	private static final Map<Locale, String> _shortTimeStylePatterns =
 		new HashMap<>();
+
+	@Reference
+	private DLFileEntryLocalService _dlFileEntryLocalService;
 
 	@Reference
 	private InfoItemServiceRegistry _infoItemServiceRegistry;

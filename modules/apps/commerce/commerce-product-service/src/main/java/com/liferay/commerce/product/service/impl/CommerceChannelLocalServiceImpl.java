@@ -12,10 +12,10 @@ import com.liferay.account.model.AccountEntry;
 import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.commerce.constants.CommerceConstants;
 import com.liferay.commerce.pricing.constants.CommercePricingConstants;
-import com.liferay.commerce.product.channel.CommerceChannelTypeRegistry;
 import com.liferay.commerce.product.constants.CommerceChannelAccountEntryRelConstants;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.exception.CommerceChannelNameException;
+import com.liferay.commerce.product.exception.CommerceChannelSiteGroupIdException;
 import com.liferay.commerce.product.exception.CommerceChannelTypeException;
 import com.liferay.commerce.product.exception.DuplicateCommerceChannelAccountEntryIdException;
 import com.liferay.commerce.product.model.CommerceChannel;
@@ -25,15 +25,10 @@ import com.liferay.commerce.product.service.CommerceChannelAccountEntryRelLocalS
 import com.liferay.commerce.product.service.CommerceChannelRelLocalService;
 import com.liferay.commerce.product.service.base.CommerceChannelLocalServiceBaseImpl;
 import com.liferay.exportimport.kernel.empty.model.EmptyModelManager;
-import com.liferay.petra.sql.dsl.DSLFunctionFactoryUtil;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
-import com.liferay.petra.sql.dsl.expression.Expression;
 import com.liferay.petra.sql.dsl.expression.Predicate;
-import com.liferay.petra.sql.dsl.query.GroupByStep;
-import com.liferay.petra.sql.dsl.query.JoinStep;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
-import com.liferay.portal.dao.orm.custom.sql.CustomSQL;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
@@ -59,6 +54,7 @@ import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.RepositoryLocalService;
 import com.liferay.portal.kernel.service.ResourceLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
@@ -116,6 +112,7 @@ public class CommerceChannelLocalServiceImpl
 
 		_validateName(name);
 
+		_validateSiteGroupId(user.getCompanyId(), 0, siteGroupId);
 		_validateType(type);
 
 		commerceChannel.setExternalReferenceCode(externalReferenceCode);
@@ -153,7 +150,7 @@ public class CommerceChannelLocalServiceImpl
 			typeSettings = _getGroupTypeSettings(null, siteGroupId);
 		}
 
-		_groupLocalService.addGroup(
+		Group group = _groupLocalService.addGroup(
 			StringPool.BLANK, user.getUserId(),
 			GroupConstants.DEFAULT_PARENT_GROUP_ID,
 			CommerceChannel.class.getName(), commerceChannelId,
@@ -168,13 +165,16 @@ public class CommerceChannelLocalServiceImpl
 		serviceContext.setAddGuestPermissions(true);
 
 		PortletFileRepositoryUtil.addPortletRepository(
-			commerceChannel.getGroupId(),
-			CommerceConstants.SERVICE_NAME_COMMERCE_ORDER, serviceContext);
+			group.getGroupId(), CommerceConstants.SERVICE_NAME_COMMERCE_ORDER,
+			serviceContext);
 
 		// Resources
 
-		_resourceLocalService.addModelResources(
-			commerceChannel, serviceContext);
+		_resourcePermissionLocalService.addModelResourcePermissions(
+			commerceChannel.getCompanyId(), group.getGroupId(),
+			commerceChannel.getUserId(), CommerceChannel.class.getName(),
+			String.valueOf(commerceChannel.getCommerceChannelId()),
+			serviceContext);
 
 		return commerceChannel;
 	}
@@ -353,42 +353,10 @@ public class CommerceChannelLocalServiceImpl
 	}
 
 	@Override
-	public List<CommerceChannel> getCommerceChannels(
-			long companyId, String keywords, int start, int end)
-		throws PortalException {
-
-		return dslQuery(
-			_getGroupByStep(
-				DSLQueryFactoryUtil.selectDistinct(
-					CommerceChannelTable.INSTANCE
-				).from(
-					CommerceChannelTable.INSTANCE
-				),
-				companyId, keywords, CommerceChannelTable.INSTANCE.name
-			).limit(
-				start, end
-			));
-	}
-
-	@Override
 	public List<CommerceChannel> getCommerceChannelsByAccountEntryId(
 		long accountEntryId) {
 
 		return commerceChannelPersistence.findByAccountEntryId(accountEntryId);
-	}
-
-	@Override
-	public int getCommerceChannelsCount(long companyId, String keywords)
-		throws PortalException {
-
-		return dslQueryCount(
-			_getGroupByStep(
-				DSLQueryFactoryUtil.countDistinct(
-					CommerceChannelTable.INSTANCE.commerceChannelId
-				).from(
-					CommerceChannelTable.INSTANCE
-				),
-				companyId, keywords, CommerceChannelTable.INSTANCE.name));
 	}
 
 	@Override
@@ -513,9 +481,12 @@ public class CommerceChannelLocalServiceImpl
 
 		_validateName(name);
 
-		_validateType(type);
-
 		long oldSiteGroupId = commerceChannel.getSiteGroupId();
+
+		_validateSiteGroupId(
+			commerceChannel.getCompanyId(), oldSiteGroupId, siteGroupId);
+
+		_validateType(type);
 
 		commerceChannel.setAccountEntryId(accountEntryId);
 		commerceChannel.setSiteGroupId(siteGroupId);
@@ -617,29 +588,6 @@ public class CommerceChannelLocalServiceImpl
 		return commerceChannels;
 	}
 
-	private GroupByStep _getGroupByStep(
-			JoinStep joinStep, Long companyId, String keywords,
-			Expression<String> keywordsPredicateExpression)
-		throws PortalException {
-
-		return joinStep.where(
-			CommerceChannelTable.INSTANCE.companyId.eq(
-				companyId
-			).and(
-				() -> {
-					if (Validator.isNull(keywords)) {
-						return null;
-					}
-
-					return Predicate.withParentheses(
-						_customSQL.getKeywordsPredicate(
-							DSLFunctionFactoryUtil.lower(
-								keywordsPredicateExpression),
-							_customSQL.keywords(keywords, true)));
-				}
-			));
-	}
-
 	private String _getGroupTypeSettings(Group group, long siteGroupId) {
 		UnicodeProperties unicodeProperties = new UnicodeProperties(true);
 
@@ -735,11 +683,24 @@ public class CommerceChannelLocalServiceImpl
 		}
 	}
 
-	private void _validateType(String type) throws PortalException {
-		if (Validator.isNull(type) ||
-			(_commerceChannelTypeRegistry.getCommerceChannelType(type) ==
-				null)) {
+	private void _validateSiteGroupId(
+			long companyId, long oldSiteGroupId, long siteGroupId)
+		throws PortalException {
 
+		if ((siteGroupId == 0) || (siteGroupId == oldSiteGroupId)) {
+			return;
+		}
+
+		Group group = _groupLocalService.fetchGroup(siteGroupId);
+
+		if ((group == null) || (group.getCompanyId() != companyId)) {
+			throw new CommerceChannelSiteGroupIdException(
+				"No site exists with group ID " + siteGroupId);
+		}
+	}
+
+	private void _validateType(String type) throws PortalException {
+		if (!CommerceChannelConstants.CHANNEL_TYPE_SITE.equals(type)) {
 			throw new CommerceChannelTypeException();
 		}
 	}
@@ -762,12 +723,6 @@ public class CommerceChannelLocalServiceImpl
 	private CommerceChannelRelLocalService _commerceChannelRelLocalService;
 
 	@Reference
-	private CommerceChannelTypeRegistry _commerceChannelTypeRegistry;
-
-	@Reference
-	private CustomSQL _customSQL;
-
-	@Reference
 	private EmptyModelManager _emptyModelManager;
 
 	@Reference
@@ -778,6 +733,9 @@ public class CommerceChannelLocalServiceImpl
 
 	@Reference
 	private ResourceLocalService _resourceLocalService;
+
+	@Reference
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
 
 	@Reference
 	private UserLocalService _userLocalService;

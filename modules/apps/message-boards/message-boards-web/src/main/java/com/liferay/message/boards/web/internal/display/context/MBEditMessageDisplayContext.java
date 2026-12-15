@@ -47,7 +47,8 @@ public class MBEditMessageDisplayContext {
 
 	public Map<String, Object> getMBPortletComponentContext() throws Exception {
 		long messageId = BeanParamUtil.getLong(
-			_message, _liferayPortletRequest, "messageId");
+			_message, _liferayPortletRequest, "messageId",
+			MBMessage::getMessageId);
 
 		Map<String, Object> taglibContext = HashMapBuilder.<String, Object>put(
 			"constants",
@@ -103,7 +104,7 @@ public class MBEditMessageDisplayContext {
 
 	private final LiferayPortletRequest _liferayPortletRequest;
 	private final LiferayPortletResponse _liferayPortletResponse;
-	private MBMessage _message;
+	private final MBMessage _message;
 	private final ThemeDisplay _themeDisplay;
 	private final TrashHelper _trashHelper;
 

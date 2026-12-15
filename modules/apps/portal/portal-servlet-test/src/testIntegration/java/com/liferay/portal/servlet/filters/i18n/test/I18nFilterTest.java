@@ -254,7 +254,7 @@ public class I18nFilterTest {
 		Assert.assertEquals(
 			LocaleUtil.toLanguageId(LocaleUtil.SPAIN),
 			_getPrependI18nLanguageId(
-				3, null, null, null, null, new Locale("es")));
+				3, null, null, null, null, Locale.of("es")));
 	}
 
 	@Test
@@ -488,12 +488,12 @@ public class I18nFilterTest {
 		MockHttpServletRequest mockHttpServletRequest =
 			new MockHttpServletRequest();
 
-		mockHttpServletRequest.setParameter(
-			"doAsUserLanguageId", LocaleUtil.toLanguageId(LocaleUtil.SPAIN));
-
 		HttpSession httpSession = mockHttpServletRequest.getSession();
 
 		httpSession.setAttribute(WebKeys.LOCALE, LocaleUtil.US);
+
+		mockHttpServletRequest.setParameter(
+			"doAsUserLanguageId", LocaleUtil.toLanguageId(LocaleUtil.SPAIN));
 
 		_user = UserTestUtil.addUser(
 			null, LocaleUtil.US, RandomTestUtil.randomString(),

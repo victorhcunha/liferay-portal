@@ -12,27 +12,40 @@ import React from 'react';
 import '@testing-library/jest-dom';
 
 import LayoutSetControl from '../../../../../../src/main/resources/META-INF/resources/revamp/js/components/forms/content_selector/LayoutSetControl';
-import {PortletDataHandlerSelection} from '../../../../../../src/main/resources/META-INF/resources/revamp/js/utils/contentSelection';
+import {DateFilter} from '../../../../../../src/main/resources/META-INF/resources/revamp/js/types/exportImportProcess';
+import {
+	LayoutSetVisibility,
+	PortletDataHandlerSelection,
+} from '../../../../../../src/main/resources/META-INF/resources/revamp/js/utils/contentSelection';
+
+const mockPageTreePickerModal = jest.fn((_props: unknown) => null);
 
 jest.mock('@liferay/layout-js-components-web', () => ({
-	PageTreePickerModal: () => null,
+	PageTreePickerModal: (props: unknown) => mockPageTreePickerModal(props),
 }));
 
-function renderLayoutSetControl({
-	onChange = jest.fn(),
-	portletDataHandlerSelection = {all: true, privateLayout: false},
-}: {
-	onChange?: jest.Mock;
-	portletDataHandlerSelection?: PortletDataHandlerSelection;
-} = {}) {
+function renderLayoutSetControl(
+	{
+		availableLayoutSetVisibilities = ['public'],
+		dateFilter,
+		onChange = jest.fn(),
+		portletDataHandlerSelection,
+	}: {
+		availableLayoutSetVisibilities?: LayoutSetVisibility[];
+		dateFilter?: DateFilter;
+		onChange?: jest.Mock;
+		portletDataHandlerSelection?: PortletDataHandlerSelection;
+	} = {portletDataHandlerSelection: {all: true, privateLayout: false}}
+) {
 	return render(
 		<LayoutSetControl
+			availableLayoutSetVisibilities={availableLayoutSetVisibilities}
 			label="Pages"
 			onChange={onChange}
 			pageTreeModalConfiguration={{
+				dateFilter,
 				groupId: 20121,
 				pageSize: 20,
-				privateLayoutsAvailable: false,
 				siteExternalReferenceCode: 'site',
 			}}
 			portletDataHandlerSelection={portletDataHandlerSelection}
@@ -81,6 +94,83 @@ describe('LayoutSetControl', () => {
 
 			unmount();
 		}
+	});
+
+	it('selects the private pages again when they are the default', async () => {
+		const onChange = jest.fn();
+
+		renderLayoutSetControl({
+			availableLayoutSetVisibilities: ['private'],
+			onChange,
+		});
+
+		await userEvent.click(screen.getByRole('checkbox', {name: 'Pages'}));
+
+		expect(onChange).toHaveBeenCalledWith({all: true, privateLayout: true});
+	});
+
+	it('shows the visibility radios only when both visibilities are available', () => {
+		const {unmount} = renderLayoutSetControl({
+			availableLayoutSetVisibilities: ['private'],
+			portletDataHandlerSelection: {all: true, privateLayout: true},
+		});
+
+		expect(screen.queryAllByRole('radio')).toHaveLength(0);
+
+		unmount();
+
+		renderLayoutSetControl({
+			availableLayoutSetVisibilities: ['public', 'private'],
+			portletDataHandlerSelection: {all: true, privateLayout: false},
+		});
+
+		expect(screen.getAllByRole('radio')).toHaveLength(2);
+	});
+
+	it('names the visibility on the select pages button only when both visibilities are available', () => {
+		const {unmount} = renderLayoutSetControl({
+			availableLayoutSetVisibilities: ['private'],
+			portletDataHandlerSelection: {all: true, privateLayout: true},
+		});
+
+		expect(
+			screen.getByRole('button', {name: 'select-layouts'})
+		).toBeInTheDocument();
+
+		unmount();
+
+		renderLayoutSetControl({
+			availableLayoutSetVisibilities: ['public', 'private'],
+			portletDataHandlerSelection: {all: true, privateLayout: false},
+		});
+
+		expect(
+			screen.getByRole('button', {name: 'select-x'})
+		).toBeInTheDocument();
+	});
+
+	it('limits the page picker to the pages modified in the date filter', async () => {
+		renderLayoutSetControl({
+			dateFilter: {
+				endDate: '2026-11-10T00:00:00.000Z',
+				startDate: '2026-11-01T00:00:00.000Z',
+				type: 'DateRange',
+			},
+			portletDataHandlerSelection: {all: true, privateLayout: false},
+		});
+
+		await userEvent.click(
+			screen.getByRole('button', {name: 'select-layouts'})
+		);
+
+		expect(mockPageTreePickerModal).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				dateModifiedRange: {
+					endDate: '2026-11-10T00:00:00.000Z',
+					startDate: '2026-11-01T00:00:00.000Z',
+				},
+			})
+		);
 	});
 
 	it('has no accessibility violations', async () => {

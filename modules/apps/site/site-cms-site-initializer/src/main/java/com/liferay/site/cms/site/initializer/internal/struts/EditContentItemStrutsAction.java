@@ -68,6 +68,29 @@ public class EditContentItemStrutsAction implements StrutsAction {
 			_objectDefinitionLocalService.getObjectDefinition(
 				objectEntry.getObjectDefinitionId()));
 
+		long messageId = ParamUtil.getLong(httpServletRequest, "messageId");
+
+		if (messageId > 0) {
+			editURL = HttpComponentsUtil.addParameter(
+				editURL, "messageId", messageId);
+		}
+
+		String layoutBackURL = ParamUtil.getString(
+			httpServletRequest, "p_l_back_url");
+
+		if (Validator.isNotNull(layoutBackURL)) {
+			editURL = HttpComponentsUtil.addParameter(
+				editURL, "p_l_back_url", layoutBackURL);
+		}
+
+		String layoutBackURLTitle = ParamUtil.getString(
+			httpServletRequest, "p_l_back_url_title");
+
+		if (Validator.isNotNull(layoutBackURLTitle)) {
+			editURL = HttpComponentsUtil.addParameter(
+				editURL, "p_l_back_url_title", layoutBackURLTitle);
+		}
+
 		String layoutMode = ParamUtil.getString(httpServletRequest, "p_l_mode");
 
 		if (Objects.equals(layoutMode, Constants.READ)) {

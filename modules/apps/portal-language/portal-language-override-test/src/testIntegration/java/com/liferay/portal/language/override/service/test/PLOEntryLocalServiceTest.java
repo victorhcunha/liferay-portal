@@ -201,13 +201,13 @@ public class PLOEntryLocalServiceTest {
 				0, _portal.getClassNameId(PLOEntry.class),
 				ploEntry.getPloEntryId(), SystemEventConstants.TYPE_DELETE);
 
-		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
-
 		SystemEvent systemEvent = systemEvents.get(0);
 
 		Assert.assertEquals(
 			ploEntry.getExternalReferenceCode(),
 			systemEvent.getClassExternalReferenceCode());
+
+		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
 	}
 
 	private void _assertException(
@@ -526,7 +526,7 @@ public class PLOEntryLocalServiceTest {
 			CompanyTestUtil.resetCompanyLocales(
 				company.getCompanyId(), "en_US,iw_IL", "en_US");
 
-			String languageId = LocaleUtil.toLanguageId(new Locale("iw", "IL"));
+			String languageId = LocaleUtil.toLanguageId(Locale.of("iw", "IL"));
 
 			PLOEntry ploEntry2 = _addOrUpdatePLOEntry(
 				company.getCompanyId(), RandomTestUtil.randomString(),
@@ -614,7 +614,7 @@ public class PLOEntryLocalServiceTest {
 			Assert.assertNull(
 				_ploEntryLocalService.fetchPLOEntry(
 					company.getCompanyId(), key,
-					LocaleUtil.toLanguageId(new Locale("iw", "IL"))));
+					LocaleUtil.toLanguageId(Locale.of("iw", "IL"))));
 		}
 		finally {
 			CompanyThreadLocal.setCompanyId(companyId);

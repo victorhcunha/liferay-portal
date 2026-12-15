@@ -12,6 +12,7 @@ import com.liferay.bookmarks.constants.BookmarksFolderConstants;
 import com.liferay.bookmarks.model.BookmarksFolder;
 import com.liferay.bookmarks.service.BookmarksFolderLocalServiceUtil;
 import com.liferay.bookmarks.test.util.BookmarksTestUtil;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
@@ -27,6 +28,7 @@ import com.liferay.portal.kernel.service.ClassNameLocalServiceUtil;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalServiceUtil;
 import com.liferay.portal.kernel.service.RoleLocalServiceUtil;
 import com.liferay.portal.kernel.service.SystemEventLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -140,12 +142,17 @@ public class BookmarksFolderLocalServiceTest {
 		List<BookmarksFolder> folders =
 			BookmarksFolderLocalServiceUtil.getNoAssetFolders();
 
-		Assert.assertEquals(folders.toString(), 1, folders.size());
 		Assert.assertEquals(folder, folders.get(0));
+
+		Assert.assertEquals(folders.toString(), 1, folders.size());
 	}
 
 	@Test
+	@TestInfo("LPD-120147")
 	public void testMoveFolder() throws Exception {
+
+		// Destination folder
+
 		BookmarksFolder folder = BookmarksTestUtil.addFolder(
 			_group.getGroupId(), RandomTestUtil.randomString());
 
@@ -161,6 +168,40 @@ public class BookmarksFolderLocalServiceTest {
 			initialParentFolderId, folder.getParentFolderId());
 		Assert.assertEquals(
 			destinationFolder.getFolderId(), folder.getParentFolderId());
+
+		// Itself
+
+		folder = BookmarksTestUtil.addFolder(
+			_group.getGroupId(), RandomTestUtil.randomString());
+
+		folder = BookmarksFolderLocalServiceUtil.moveFolder(
+			folder.getFolderId(), folder.getFolderId());
+
+		Assert.assertEquals(
+			BookmarksFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			folder.getParentFolderId());
+
+		// Subfolder
+
+		folder = BookmarksTestUtil.addFolder(
+			_group.getGroupId(), RandomTestUtil.randomString());
+
+		BookmarksFolder subfolder = BookmarksTestUtil.addFolder(
+			_group.getGroupId(), folder.getFolderId(),
+			RandomTestUtil.randomString());
+
+		folder = BookmarksFolderLocalServiceUtil.moveFolder(
+			folder.getFolderId(), subfolder.getFolderId());
+
+		Assert.assertEquals(
+			BookmarksFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			folder.getParentFolderId());
+
+		subfolder = BookmarksFolderLocalServiceUtil.getFolder(
+			subfolder.getFolderId());
+
+		Assert.assertEquals(
+			folder.getFolderId(), subfolder.getParentFolderId());
 	}
 
 	@Test
@@ -213,7 +254,8 @@ public class BookmarksFolderLocalServiceTest {
 
 		List<Subscription> subscriptions =
 			SubscriptionLocalServiceUtil.getUserSubscriptions(
-				TestPropsValues.getUserId(), BookmarksFolder.class.getName());
+				TestPropsValues.getUserId(), QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null);
 
 		for (Subscription subscription : subscriptions) {
 			if (Objects.equals(
@@ -251,7 +293,8 @@ public class BookmarksFolderLocalServiceTest {
 
 		List<Subscription> subscriptions =
 			SubscriptionLocalServiceUtil.getUserSubscriptions(
-				TestPropsValues.getUserId(), BookmarksFolder.class.getName());
+				TestPropsValues.getUserId(), QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null);
 
 		for (Subscription subscription : subscriptions) {
 			Assert.assertFalse(

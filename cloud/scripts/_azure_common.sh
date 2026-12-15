@@ -2,14 +2,6 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 
-function export_database_engine {
-	local configuration_json_file="${1}"
-
-	TF_VAR_database_engine=$(jq --raw-output '.setup.database.engine // error("setup.database.engine is missing")' "${configuration_json_file}")
-
-	export TF_VAR_database_engine
-}
-
 function get_remote_backend {
 	local configuration_json_file="${1}"
 
@@ -37,6 +29,34 @@ EOF
 
 function get_tfstate_path_setting {
 	echo "key=${1}/terraform.tfstate"
+}
+
+function has_tfstate_storage {
+	local configuration_json_file="${1}"
+
+	local resource_group_name
+
+	resource_group_name=$(jq --raw-output '.tfstate.resource_group_name' "${configuration_json_file}")
+
+	local storage_account_name
+
+	storage_account_name=$(jq --raw-output '.tfstate.storage_account_name' "${configuration_json_file}")
+
+	local show_storage_account_error
+
+	if show_storage_account_error=$(az storage account show --name "${storage_account_name}" --resource-group "${resource_group_name}" 2>&1 > /dev/null)
+	then
+		return 0
+	fi
+
+	if [[ ${show_storage_account_error} == *"(ResourceGroupNotFound)"* ]] || [[ ${show_storage_account_error} == *"(ResourceNotFound)"* ]]
+	then
+		return 1
+	fi
+
+	echo "${show_storage_account_error}" >&2
+
+	exit 1
 }
 
 function log_in {
@@ -85,6 +105,7 @@ function validate_config_json {
 
 	local required_keys=(
 		".deployment_name"
+		".gitops.repository.url"
 		".region"
 		".subscription_id"
 		".tenant_id"
@@ -96,6 +117,13 @@ function validate_config_json {
 			".tfstate.container_name"
 			".tfstate.resource_group_name"
 			".tfstate.storage_account_name"
+		)
+	fi
+
+	if jq --exit-status ".argocd.gateway" "${configuration_json_file}" &> /dev/null
+	then
+		required_keys+=(
+			".argocd.gateway.hostname"
 		)
 	fi
 

@@ -219,7 +219,8 @@ public class LayoutLocalServiceStagingAdvice {
 		}
 		else {
 			_portal.updateImageId(
-				layout, hasIconImage, iconBytes, "iconImageId", 0, 0, 0);
+				layout.getCompanyId(), layout.getIconImageId(),
+				layout::setIconImageId, hasIconImage, iconBytes, 0, 0, 0);
 		}
 
 		layout.setPortletLayoutPageTemplateEntryLinkEnabled(
@@ -466,8 +467,10 @@ public class LayoutLocalServiceStagingAdvice {
 						SystemEventHierarchyEntryThreadLocal.peek();
 
 					_systemEventLocalService.addSystemEvent(
-						0, layout.getGroupId(), null, Layout.class.getName(),
-						layout.getPlid(), layout.getUuid(), null,
+						0, layout.getGroupId(),
+						layout.getExternalReferenceCode(),
+						Layout.class.getName(), layout.getPlid(),
+						layout.getUuid(), null,
 						SystemEventConstants.TYPE_DELETE,
 						systemEventHierarchyEntry.getExtraData());
 				}

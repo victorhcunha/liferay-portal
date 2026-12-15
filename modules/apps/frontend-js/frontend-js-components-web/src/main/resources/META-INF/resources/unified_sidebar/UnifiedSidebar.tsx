@@ -4,11 +4,13 @@
  */
 
 import {SidePanel} from '@clayui/core';
-import ClaySticker from '@clayui/sticker';
+import {IPortalBaseProps} from '@clayui/shared';
+import classNames from 'classnames';
 import {sub} from 'frontend-js-web';
 import React, {useRef} from 'react';
 
-import UnifiedSidebarColorSchemeButton from './UnifiedSidebarColorSchemeButton';
+import UnifiedSidebarToggler from './UnifiedSidebarToggler';
+import {useUnifiedSidebarPeek} from './useUnifiedSidebarPeek';
 
 import './UnifiedSidebar.scss';
 
@@ -18,19 +20,20 @@ export type HeaderMessages = {
 };
 
 export interface UnifiedSidebarProps {
+	backdrop?: boolean;
+	backdropContainerProps?: IPortalBaseProps;
 	canonicalName?: string;
 	categoryImageUrl: string;
 	children?: React.ReactNode;
-	colorScheme?: 'dark' | 'light';
-	colorSchemeSessionKey?: string;
 	containerRef?: React.RefObject<HTMLElement>;
-	headerActions?: React.ReactNode;
 	headerMessages?: HeaderMessages;
 	label: string;
 	navigationId?: string;
+	onBack?: () => void;
 	onOpenChange?: (open: boolean) => void;
 	open?: boolean;
 	testId?: string;
+	togglerContainer?: Element | null;
 }
 
 function UnifiedSidebarTop({children}: {children?: React.ReactNode}) {
@@ -38,30 +41,29 @@ function UnifiedSidebarTop({children}: {children?: React.ReactNode}) {
 }
 
 export default function UnifiedSidebar({
+	backdrop,
+	backdropContainerProps,
 	canonicalName,
 	categoryImageUrl,
 	children,
-	colorScheme,
-	colorSchemeSessionKey,
 	containerRef: externalContainerRef,
-	headerActions,
 	headerMessages,
 	label,
 	navigationId,
+	onBack,
 	onOpenChange,
 	open = false,
 	testId = 'unified-sidebar',
+	togglerContainer,
 }: UnifiedSidebarProps) {
 	const internalContainerRef = useRef<HTMLElement>(null);
 
 	const containerRef = externalContainerRef ?? internalContainerRef;
 
-	const closeButtonProps = Liferay.FeatureFlags['LPD-57922']
-		? {
-				className:
-					'btn btn-monospaced btn-outline-borderless btn-outline-secondary btn-sm unified-sidebar-close-button',
-			}
-		: undefined;
+	const {dismiss, peek} = useUnifiedSidebarPeek({
+		navigationId,
+		open,
+	});
 
 	const mergedHeaderMessages = {
 		backAriaLabel: Liferay.Language.get('go-back'),
@@ -69,58 +71,72 @@ export default function UnifiedSidebar({
 		...headerMessages,
 	};
 
+	const hasToggler = !!navigationId;
+
 	return (
-		<SidePanel
-			aria-label={sub(Liferay.Language.get('x-menu'), label)}
-			closeOnEscape={false}
-			containerRef={containerRef}
-			data-canonical-name={canonicalName}
-			data-qa-id={testId}
-			data-testid={testId}
-			direction="left"
-			displayType="light"
-			id={navigationId}
-			onOpenChange={onOpenChange}
-			open={open}
-			position="fixed"
-		>
-			<SidePanel.Header
-				className="c-mx-1 c-px-2 unified-sidebar-header"
-				closeButtonProps={closeButtonProps}
-				data-qa-id="unifiedSidebarHeader"
-				messages={mergedHeaderMessages}
+		<>
+			{hasToggler && (
+				<UnifiedSidebarToggler
+					categoryImageUrl={categoryImageUrl}
+					container={togglerContainer}
+					navigationId={navigationId}
+					onOpenChange={onOpenChange}
+					open={open}
+					peek={peek}
+				/>
+			)}
+
+			<SidePanel
+				aria-label={sub(Liferay.Language.get('x-menu'), label)}
+				as="aside"
+				backdrop={backdrop && open}
+				backdropContainerProps={backdropContainerProps}
+				className={classNames('unified-sidebar', {
+					'unified-sidebar-has-toggler': hasToggler,
+				})}
+				closeOnEscape={peek}
+				containerRef={containerRef}
+				data-canonical-name={canonicalName}
+				data-qa-id={testId}
+				data-testid={testId}
+				direction="left"
+				displayType="light"
+				floating={peek}
+				fullHeight
+				id={navigationId}
+				onOpenChange={peek ? dismiss : onOpenChange}
+				open={open || peek}
+				position="fixed"
 			>
-				<SidePanel.Title className="align-items-center c-my-0 d-flex">
-					<ClaySticker
-						borderless
-						className="c-mr-1"
-						data-qa-id="unifiedSidebarProductIcon"
-						displayType="outline"
+				<SidePanel.Header
+					className={classNames('unified-sidebar-header', {
+						'c-mr-1 c-pr-2 c-py-0': hasToggler,
+						'c-mx-1 c-px-2': !hasToggler,
+					})}
+					closeButtonVisibility="keyboard"
+					data-qa-id="unifiedSidebarHeader"
+					messages={mergedHeaderMessages}
+					onBack={onBack}
+				>
+					<SidePanel.Title
+						className={classNames('align-items-center d-flex', {
+							'c-my-0': !hasToggler,
+							'c-my-auto': hasToggler,
+						})}
 					>
-						<img alt="" className="c-mx-1" src={categoryImageUrl} />
-					</ClaySticker>
+						<span
+							className="c-ml-1 text-5 text-truncate"
+							data-qa-id="unifiedSidebarLabel"
+							title={label}
+						>
+							{label}
+						</span>
+					</SidePanel.Title>
+				</SidePanel.Header>
 
-					<span
-						className="c-ml-2 text-5"
-						data-qa-id="unifiedSidebarLabel"
-					>
-						{label}
-					</span>
-
-					{headerActions}
-
-					{Liferay.FeatureFlags['LPD-57922'] && (
-						<UnifiedSidebarColorSchemeButton
-							className="c-ml-2"
-							colorScheme={colorScheme}
-							colorSchemeSessionKey={colorSchemeSessionKey}
-						/>
-					)}
-				</SidePanel.Title>
-			</SidePanel.Header>
-
-			{children}
-		</SidePanel>
+				{children}
+			</SidePanel>
+		</>
 	);
 }
 

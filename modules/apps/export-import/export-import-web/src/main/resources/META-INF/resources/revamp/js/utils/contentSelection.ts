@@ -23,6 +23,8 @@ export type PortletDataHandlerSelection =
 	| string
 	| true;
 
+export type LayoutSetVisibility = 'private' | 'public';
+
 export type LayoutSetSelection = Omit<SitePageTreeSelection, 'privateLayout'> &
 	Partial<Pick<SitePageTreeSelection, 'privateLayout'>>;
 
@@ -60,6 +62,39 @@ export function isAllLayoutsSelected(
 		portletDataHandlerSelection as LayoutSetSelection;
 
 	return !excludedItems.length && !excludedSubtrees.length;
+}
+
+export function selectAllLayouts(
+	contentSelection: ContentSelection | null | undefined
+): ContentSelection | null | undefined {
+	if (!contentSelection) {
+		return contentSelection;
+	}
+
+	return Object.fromEntries(
+		Object.entries(contentSelection).map(
+			([sectionKey, sectionSelection]) => {
+				const layoutSetSelection = sectionSelection[
+					PORTLET_DATA_KEY_LAYOUT_SET_LAYOUTS
+				] as LayoutSetSelection | true | undefined;
+
+				if (!layoutSetSelection || layoutSetSelection === true) {
+					return [sectionKey, sectionSelection];
+				}
+
+				return [
+					sectionKey,
+					{
+						...sectionSelection,
+						[PORTLET_DATA_KEY_LAYOUT_SET_LAYOUTS]: {
+							all: true,
+							privateLayout: layoutSetSelection.privateLayout,
+						},
+					},
+				];
+			}
+		)
+	);
 }
 
 export function getNestedPortletDataHandlerControls(
@@ -111,18 +146,24 @@ export function isSelected(
 	);
 }
 
-function isPrivateLayoutDefault(
+export function getAvailableLayoutSetVisibilities(
 	portletDataHandlerControl: PortletDataHandlerControl
-): boolean {
+): LayoutSetVisibility[] {
 	const visibilityPortletDataHandlerControl =
 		getNestedPortletDataHandlerControls(portletDataHandlerControl).find(
 			(nestedPortletDataHandlerControl) =>
 				nestedPortletDataHandlerControl.name === CONTROL_NAME_VISIBILITY
 		);
 
-	return (
-		visibilityPortletDataHandlerControl?.type === 'Choice' &&
-		visibilityPortletDataHandlerControl.choice === CHOICE_NAME_PRIVATE_PAGES
+	if (
+		visibilityPortletDataHandlerControl?.type !== 'Choice' ||
+		!visibilityPortletDataHandlerControl.choices?.length
+	) {
+		return ['public'];
+	}
+
+	return visibilityPortletDataHandlerControl.choices.map(({name}) =>
+		name === CHOICE_NAME_PRIVATE_PAGES ? 'private' : 'public'
 	);
 }
 
@@ -134,7 +175,10 @@ export function getPortletDataHandlerSelection(
 	) {
 		return {
 			all: true,
-			privateLayout: isPrivateLayoutDefault(portletDataHandlerControl),
+			privateLayout:
+				getAvailableLayoutSetVisibilities(
+					portletDataHandlerControl
+				)[0] === 'private',
 		};
 	}
 

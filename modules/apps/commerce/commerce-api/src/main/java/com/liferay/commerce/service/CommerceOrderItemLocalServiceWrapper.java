@@ -79,12 +79,6 @@ public class CommerceOrderItemLocalServiceWrapper
 			commerceContext, serviceContext);
 	}
 
-	@Override
-	public int countSubscriptionCommerceOrderItems(long commerceOrderId) {
-		return _commerceOrderItemLocalService.
-			countSubscriptionCommerceOrderItems(commerceOrderId);
-	}
-
 	/**
 	 * Creates a new commerce order item with the primary key. Does not add the commerce order item to the database.
 	 *
@@ -185,15 +179,6 @@ public class CommerceOrderItemLocalServiceWrapper
 
 		_commerceOrderItemLocalService.deleteCommerceOrderItems(
 			userId, commerceOrderId);
-	}
-
-	@Override
-	public void deleteCommerceOrderItemsByCPInstanceId(
-			long userId, long cpInstanceId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_commerceOrderItemLocalService.deleteCommerceOrderItemsByCPInstanceId(
-			userId, cpInstanceId);
 	}
 
 	@Override
@@ -641,28 +626,6 @@ public class CommerceOrderItemLocalServiceWrapper
 		return _commerceOrderItemLocalService.getOSGiServiceIdentifier();
 	}
 
-	@Override
-	public java.util.List<com.liferay.commerce.model.CommerceOrderItem>
-		getParentCommerceOrderItems(
-			long commerceOrderId, long parentCommerceOrderItemId, int start,
-			int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.commerce.model.CommerceOrderItem>
-					orderByComparator) {
-
-		return _commerceOrderItemLocalService.getParentCommerceOrderItems(
-			commerceOrderId, parentCommerceOrderItemId, start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public int getParentCommerceOrderItemsCount(
-		long commerceOrderId, long parentCommerceOrderItemId) {
-
-		return _commerceOrderItemLocalService.getParentCommerceOrderItemsCount(
-			commerceOrderId, parentCommerceOrderItemId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -694,15 +657,6 @@ public class CommerceOrderItemLocalServiceWrapper
 	public int getSupplierCommerceOrderIdsCount(long commerceOrderId) {
 		return _commerceOrderItemLocalService.getSupplierCommerceOrderIdsCount(
 			commerceOrderId);
-	}
-
-	@Override
-	public java.util.List<com.liferay.commerce.model.CommerceOrderItem>
-		getSupplierCommerceOrderItems(
-			long customerCommerceOrderItemId, int start, int end) {
-
-		return _commerceOrderItemLocalService.getSupplierCommerceOrderItems(
-			customerCommerceOrderItemId, start, end);
 	}
 
 	@Override
@@ -896,28 +850,6 @@ public class CommerceOrderItemLocalServiceWrapper
 			requestedDeliveryDateYear);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public com.liferay.commerce.model.CommerceOrderItem
-			updateCommerceOrderItemInfo(
-				long commerceOrderItemId, String deliveryGroupName,
-				long shippingAddressId, String printedNote,
-				int requestedDeliveryDateMonth, int requestedDeliveryDateDay,
-				int requestedDeliveryDateYear, int requestedDeliveryDateHour,
-				int requestedDeliveryDateMinute,
-				com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _commerceOrderItemLocalService.updateCommerceOrderItemInfo(
-			commerceOrderItemId, deliveryGroupName, shippingAddressId,
-			printedNote, requestedDeliveryDateMonth, requestedDeliveryDateDay,
-			requestedDeliveryDateYear, requestedDeliveryDateHour,
-			requestedDeliveryDateMinute, serviceContext);
-	}
-
 	@Override
 	public com.liferay.commerce.model.CommerceOrderItem
 			updateCommerceOrderItemPrice(
@@ -1058,4 +990,4 @@ public class CommerceOrderItemLocalServiceWrapper
 	private CommerceOrderItemLocalService _commerceOrderItemLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:483502132
+// LIFERAY-SERVICE-BUILDER-HASH:-1522028368

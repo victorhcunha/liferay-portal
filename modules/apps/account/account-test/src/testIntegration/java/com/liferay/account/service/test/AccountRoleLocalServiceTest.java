@@ -7,6 +7,8 @@ package com.liferay.account.service.test;
 
 import com.liferay.account.constants.AccountActionKeys;
 import com.liferay.account.constants.AccountConstants;
+import com.liferay.account.constants.AccountRoleConstants;
+import com.liferay.account.exception.AccountEntryTypeException;
 import com.liferay.account.exception.NoSuchRoleException;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.account.model.AccountEntryUserRel;
@@ -122,8 +124,6 @@ public class AccountRoleLocalServiceTest {
 			_accountRoleLocalService.getAccountRolesByAccountEntryIds(
 				new long[] {_accountEntry1.getAccountEntryId()});
 
-		Assert.assertEquals(accountRoles.toString(), 1, accountRoles.size());
-
 		accountRole = accountRoles.get(0);
 
 		Assert.assertEquals(name, accountRole.getRoleName());
@@ -132,10 +132,15 @@ public class AccountRoleLocalServiceTest {
 
 		Assert.assertEquals(AccountRole.class.getName(), role.getClassName());
 		Assert.assertEquals(accountRole.getAccountRoleId(), role.getClassPK());
+
+		Assert.assertEquals(accountRoles.toString(), 1, accountRoles.size());
 	}
 
 	@Test
 	public void testAssociateUser() throws Exception {
+
+		// Account role
+
 		AccountRole accountRole = _addAccountRole(
 			_accountEntry1.getAccountEntryId(), RandomTestUtil.randomString());
 
@@ -171,6 +176,47 @@ public class AccountRoleLocalServiceTest {
 			_hasRoleId(
 				_accountEntry1.getAccountEntryId(), accountRole.getRoleId(),
 				user.getUserId()));
+
+		// Account supplier
+
+		Role accountSupplierRole = _roleLocalService.getRole(
+			TestPropsValues.getCompanyId(),
+			AccountRoleConstants.ROLE_NAME_ACCOUNT_SUPPLIER);
+
+		AccountRole accountSupplierAccountRole =
+			_accountRoleLocalService.getAccountRoleByRoleId(
+				accountSupplierRole.getRoleId());
+
+		try {
+			_accountRoleLocalService.associateUser(
+				_accountEntry1.getAccountEntryId(),
+				accountSupplierAccountRole.getAccountRoleId(),
+				user.getUserId());
+
+			Assert.fail();
+		}
+		catch (AccountEntryTypeException accountEntryTypeException) {
+			Assert.assertNotNull(accountEntryTypeException);
+		}
+
+		Assert.assertFalse(
+			_hasRoleId(
+				_accountEntry1.getAccountEntryId(),
+				accountSupplierRole.getRoleId(), user.getUserId()));
+
+		AccountEntry accountEntry = AccountEntryTestUtil.addAccountEntry(
+			accountEntryArgs ->
+				accountEntryArgs.type =
+					AccountConstants.ACCOUNT_ENTRY_TYPE_SUPPLIER);
+
+		_accountRoleLocalService.associateUser(
+			accountEntry.getAccountEntryId(),
+			accountSupplierAccountRole.getAccountRoleId(), user.getUserId());
+
+		Assert.assertTrue(
+			_hasRoleId(
+				accountEntry.getAccountEntryId(),
+				accountSupplierRole.getRoleId(), user.getUserId()));
 
 		// Permissions
 
