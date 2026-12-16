@@ -1,0 +1,10 @@
+Bundle-Name: Liferay Shared Dependencies Flexmark
+Bundle-SymbolicName: com.liferay.shared.dependencies.flexmark
+Bundle-Version: 1.0.0
+-exportcontents:\
+	com.vladsch.flexmark.ext.attributes;version='0.62.2',\
+	com.vladsch.flexmark.html;version='0.62.2',\
+	com.vladsch.flexmark.html2md.converter;version='0.62.2',\
+	com.vladsch.flexmark.parser;version='0.62.2',\
+	com.vladsch.flexmark.util.ast;version='0.62.2',\
+	com.vladsch.flexmark.util.data;version='0.62.2'
