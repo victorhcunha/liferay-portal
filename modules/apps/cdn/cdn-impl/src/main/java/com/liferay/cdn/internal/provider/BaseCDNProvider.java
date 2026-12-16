@@ -7,9 +7,7 @@ package com.liferay.cdn.internal.provider;
 
 import com.liferay.cdn.configuration.CDNConfiguration;
 import com.liferay.cdn.provider.CDNProvider;
-import com.liferay.cdn.provider.CDNPurgeResponse;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
-import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Http;
 
 import org.osgi.service.component.annotations.Reference;
@@ -26,16 +24,12 @@ public abstract class BaseCDNProvider implements CDNProvider {
 			CDNConfiguration.class, companyId);
 	}
 
-	protected CDNPurgeResponse purge(Http.Options options) throws Exception {
+	protected int purge(Http.Options options) throws Exception {
 		http.URLtoString(options);
 
 		Http.Response response = options.getResponse();
 
-		long retryAfterMillis = Math.max(
-			0, GetterUtil.getLong(response.getHeader("Retry-After")) * 1000);
-
-		return new CDNPurgeResponse(
-			retryAfterMillis, response.getResponseCode());
+		return response.getResponseCode();
 	}
 
 	@Reference

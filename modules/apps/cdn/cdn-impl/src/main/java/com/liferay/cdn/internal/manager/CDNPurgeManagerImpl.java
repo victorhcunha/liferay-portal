@@ -7,14 +7,12 @@ package com.liferay.cdn.internal.manager;
 
 import com.liferay.cdn.cache.tag.contributor.CDNCacheTagsContributor;
 import com.liferay.cdn.configuration.CDNConfiguration;
-import com.liferay.cdn.configuration.CDNPurgeManagerConfiguration;
 import com.liferay.cdn.internal.cache.tag.CDNCacheTagBuilderImpl;
 import com.liferay.cdn.internal.cache.tag.provider.ClassedModelCDNCacheTagProviderRegistry;
 import com.liferay.cdn.manager.CDNPurgeManager;
 import com.liferay.cdn.manager.CDNPurgeMode;
 import com.liferay.cdn.provider.CDNProvider;
 import com.liferay.cdn.provider.CDNProviderRegistry;
-import com.liferay.cdn.provider.CDNPurgeResponse;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryGroupRel;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
@@ -54,9 +52,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 import org.osgi.framework.BundleContext;
@@ -94,8 +91,8 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 	}
 
 	@Override
-	public void purge(long companyId) {
-		_purge(Collections.emptySet(), companyId, true, 0, false);
+	public void purgeAll(long companyId) {
+		_purge(Collections.emptySet(), companyId, 0, false, true);
 	}
 
 	@Override
@@ -104,19 +101,12 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 			return;
 		}
 
-		_purge(new LinkedHashSet<>(cacheTags), companyId, false, 0, false);
+		_purge(new LinkedHashSet<>(cacheTags), companyId, 0, false, false);
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext)
-		throws ConfigurationException {
-
-		CDNPurgeManagerConfiguration cdnPurgeManagerConfiguration =
-			_configurationProvider.getSystemConfiguration(
-				CDNPurgeManagerConfiguration.class);
-
-		_scheduledExecutorService = new ScheduledThreadPoolExecutor(
-			Math.max(1, cdnPurgeManagerConfiguration.purgeThreadPoolSize()),
+	protected void activate(BundleContext bundleContext) {
+		_scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(
 			new NamedThreadFactory(
 				CDNPurgeManagerImpl.class.getName(), Thread.NORM_PRIORITY,
 				CDNPurgeManagerImpl.class.getClassLoader()));
@@ -148,7 +138,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 	private synchronized void _add(
 		Set<String> cacheTags, long coalesceWindow, long companyId,
-		boolean fullPurge, long groupId, boolean hardPurge) {
+		long groupId, boolean hardPurge, boolean purgeAll) {
 
 		long changesCount = _changesCounts.merge(companyId, 1L, Long::sum);
 
@@ -176,8 +166,8 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 		pendingCacheTags.addAll(cacheTags);
 
-		if (fullPurge) {
-			_fullPurgeCompanyIds.add(companyId);
+		if (purgeAll) {
+			_purgeAllCompanyIds.add(companyId);
 		}
 	}
 
@@ -214,8 +204,8 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 		throws ConfigurationException {
 
 		Map<Long, Set<String>> cacheTagsMap = null;
-		boolean fullPurge = false;
 		Map<Long, Set<String>> hardPurgeCacheTagsMap = null;
+		boolean purgeAll = false;
 
 		synchronized (this) {
 			long changesCount = _changesCounts.get(companyId);
@@ -236,8 +226,8 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 			cacheTagsMap = _cacheTagsMaps.remove(companyId);
 			_changesCounts.remove(companyId);
 			_coalesceStartTimes.remove(companyId);
-			fullPurge = _fullPurgeCompanyIds.remove(companyId);
 			hardPurgeCacheTagsMap = _hardPurgeCacheTagsMaps.remove(companyId);
+			purgeAll = _purgeAllCompanyIds.remove(companyId);
 		}
 
 		CDNProvider cdnProvider = _cdnProviderRegistry.fetchCDNProvider(
@@ -247,10 +237,10 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 			return;
 		}
 
-		if (fullPurge) {
+		if (purgeAll) {
 			_send(
-				0, Collections.emptyList(), cdnProvider, companyId, true,
-				cdnProvider.getKey(), false);
+				0, Collections.emptyList(), cdnProvider, companyId,
+				cdnProvider.getKey(), true, false);
 
 			return;
 		}
@@ -407,7 +397,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 		}
 
 		_purge(
-			cacheTags, cdnConfiguration, companyId, false, groupId, hardPurge);
+			cacheTags, cdnConfiguration, companyId, groupId, hardPurge, false);
 	}
 
 	private void _purge(
@@ -476,21 +466,21 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 	private void _purge(
 		Set<String> cacheTags, CDNConfiguration cdnConfiguration,
-		long companyId, boolean fullPurge, long groupId, boolean hardPurge) {
+		long companyId, long groupId, boolean hardPurge, boolean purgeAll) {
 
 		TransactionCallbackUtil.registerCommitCallback(
 			() -> {
 				_add(
 					cacheTags, cdnConfiguration.coalesceWindow(), companyId,
-					fullPurge, groupId, hardPurge);
+					groupId, hardPurge, purgeAll);
 
 				return null;
 			});
 	}
 
 	private void _purge(
-		Set<String> cacheTags, long companyId, boolean fullPurge, long groupId,
-		boolean hardPurge) {
+		Set<String> cacheTags, long companyId, long groupId, boolean hardPurge,
+		boolean purgeAll) {
 
 		if (_cdnProviderRegistry.fetchCDNProvider(companyId) == null) {
 			return;
@@ -498,8 +488,8 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 		try {
 			_purge(
-				cacheTags, _getCDNConfiguration(companyId), companyId,
-				fullPurge, groupId, hardPurge);
+				cacheTags, _getCDNConfiguration(companyId), companyId, groupId,
+				hardPurge, purgeAll);
 		}
 		catch (ConfigurationException configurationException) {
 			_log.error(configurationException);
@@ -508,10 +498,6 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 	private void _schedule(
 		long delay, UnsafeRunnable<Exception> unsafeRunnable) {
-
-		if (_scheduledExecutorService.isShutdown()) {
-			return;
-		}
 
 		_scheduledExecutorService.schedule(
 			() -> {
@@ -533,7 +519,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 
 	private void _send(
 			int attempt, List<String> cacheTags, CDNProvider cdnProvider,
-			long companyId, boolean fullPurge, String providerKey,
+			long companyId, String providerKey, boolean purgeAll,
 			boolean softPurge)
 		throws ConfigurationException {
 
@@ -558,43 +544,37 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 		}
 
 		String message = StringBundler.concat(
-			"Unable to purge ", fullPurge ? "everything" : cacheTags,
+			"Unable to purge ", purgeAll ? "everything" : cacheTags,
 			" from the CDN of company ", companyId);
 
 		Exception exception1 = null;
-		long retryAfterMillis = 0;
 
 		try {
-			CDNPurgeResponse cdnPurgeResponse = null;
+			int status = 0;
 
-			if (fullPurge) {
-				cdnPurgeResponse = currentCDNProvider.purge(companyId);
+			if (purgeAll) {
+				status = currentCDNProvider.purgeAll(companyId);
 			}
 			else {
-				cdnPurgeResponse = currentCDNProvider.purgeByCacheTags(
+				status = currentCDNProvider.purgeByCacheTags(
 					cacheTags, companyId, softPurge);
 			}
 
-			int statusCode = cdnPurgeResponse.getStatusCode();
-
-			if ((statusCode >= HttpServletResponse.SC_OK) &&
-				(statusCode < HttpServletResponse.SC_MULTIPLE_CHOICES)) {
+			if ((status >= HttpServletResponse.SC_OK) &&
+				(status < HttpServletResponse.SC_MULTIPLE_CHOICES)) {
 
 				return;
 			}
 
-			message = StringBundler.concat(
-				message, " with status ", statusCode);
+			message = StringBundler.concat(message, " with status ", status);
 
-			if ((statusCode != _STATUS_CODE_TOO_MANY_REQUESTS) &&
-				(statusCode < HttpServletResponse.SC_INTERNAL_SERVER_ERROR)) {
+			if ((status != _STATUS_CODE_TOO_MANY_REQUESTS) &&
+				(status < HttpServletResponse.SC_INTERNAL_SERVER_ERROR)) {
 
 				_log.error(message);
 
 				return;
 			}
-
-			retryAfterMillis = cdnPurgeResponse.getRetryAfterMillis();
 		}
 		catch (Exception exception2) {
 			exception1 = exception2;
@@ -611,18 +591,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 			return;
 		}
 
-		long delay = 0;
-
-		if (retryAfterMillis > 0) {
-			delay = Math.min(retryAfterMillis, 60000);
-		}
-		else {
-			delay = _RETRY_DELAY_MS << attempt;
-		}
-
-		ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
-
-		delay += threadLocalRandom.nextLong((delay / 2) + 1);
+		long delay = _RETRY_DELAY_MS << attempt;
 
 		if (_log.isWarnEnabled()) {
 			String retryMessage = StringBundler.concat(
@@ -639,7 +608,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 		_schedule(
 			delay,
 			() -> _send(
-				attempt + 1, cacheTags, null, companyId, fullPurge, providerKey,
+				attempt + 1, cacheTags, null, companyId, providerKey, purgeAll,
 				softPurge));
 	}
 
@@ -651,7 +620,7 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 		for (int i = 0; i < cacheTags.size(); i += maxCacheTagsPerRequest) {
 			_send(
 				0, ListUtil.subList(cacheTags, i, i + maxCacheTagsPerRequest),
-				cdnProvider, companyId, false, cdnProvider.getKey(), softPurge);
+				cdnProvider, companyId, cdnProvider.getKey(), false, softPurge);
 		}
 	}
 
@@ -689,13 +658,12 @@ public class CDNPurgeManagerImpl implements CDNPurgeManager {
 	@Reference
 	private DepotEntryLocalService _depotEntryLocalService;
 
-	private final Set<Long> _fullPurgeCompanyIds = new HashSet<>();
-
 	@Reference
 	private GroupLocalService _groupLocalService;
 
 	private final Map<Long, Map<Long, Set<String>>> _hardPurgeCacheTagsMaps =
 		new HashMap<>();
+	private final Set<Long> _purgeAllCompanyIds = new HashSet<>();
 	private ScheduledExecutorService _scheduledExecutorService;
 	private ServiceTrackerMap<String, List<CDNCacheTagsContributor>>
 		_serviceTrackerMap;

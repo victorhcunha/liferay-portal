@@ -13,7 +13,6 @@ import com.liferay.cdn.internal.cache.tag.provider.ClassedModelCDNCacheTagProvid
 import com.liferay.cdn.internal.provider.CDNProviderRegistryImpl;
 import com.liferay.cdn.manager.CDNPurgeMode;
 import com.liferay.cdn.provider.CDNProvider;
-import com.liferay.cdn.provider.CDNPurgeResponse;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryGroupRel;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
@@ -150,7 +149,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(true))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		long plid = RandomTestUtil.randomLong();
@@ -184,7 +183,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(true))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		long groupId = RandomTestUtil.randomLong();
@@ -274,7 +273,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(true))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		long depotGroupId = RandomTestUtil.randomLong();
@@ -373,12 +372,45 @@ public class CDNPurgeManagerImplTest {
 
 	@Test
 	@TestInfo("LPD-118900")
+	public void testPurgeAll() throws Exception {
+		Mockito.when(
+			_cdnProvider.purgeAll(_COMPANY_ID)
+		).thenReturn(
+			200
+		);
+
+		_cdnPurgeManagerImpl.purgeByCacheTags(
+			Arrays.asList(
+				RandomTestUtil.randomString(), RandomTestUtil.randomString()),
+			_COMPANY_ID);
+		_cdnPurgeManagerImpl.purgeAll(_COMPANY_ID);
+
+		_flushScheduledPurge(_COALESCE_WINDOW);
+		_flushScheduledPurge(_COALESCE_WINDOW);
+
+		Mockito.verify(
+			_cdnProvider
+		).purgeAll(
+			_COMPANY_ID
+		);
+
+		Mockito.verify(
+			_cdnProvider, Mockito.never()
+		).purgeByCacheTags(
+			Mockito.any(), Mockito.anyLong(), Mockito.anyBoolean()
+		);
+
+		Mockito.verifyNoInteractions(_scheduledExecutorService);
+	}
+
+	@Test
+	@TestInfo("LPD-118900")
 	public void testPurgeByCacheTags() throws Exception {
 		Mockito.when(
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(true))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		String cacheTag1 = RandomTestUtil.randomString();
@@ -429,13 +461,13 @@ public class CDNPurgeManagerImplTest {
 	}
 
 	@Test
-	@TestInfo({"LPD-118900", "LPD-119586"})
+	@TestInfo("LPD-118900")
 	public void testPurgeByCacheTagsWithFailure() throws Exception {
 		Mockito.when(
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.anyLong(), Mockito.anyBoolean())
 		).thenReturn(
-			new CDNPurgeResponse(0, 503)
+			503
 		);
 
 		String cacheTag1 = RandomTestUtil.randomString();
@@ -444,9 +476,9 @@ public class CDNPurgeManagerImplTest {
 			Arrays.asList(cacheTag1), _COMPANY_ID);
 
 		_flushScheduledPurge(_COALESCE_WINDOW);
-		_flushScheduledPurge(1000, true);
-		_flushScheduledPurge(2000, true);
-		_flushScheduledPurge(4000, true);
+		_flushScheduledPurge(1000);
+		_flushScheduledPurge(2000);
+		_flushScheduledPurge(4000);
 
 		Mockito.verify(
 			_cdnProvider, Mockito.times(4)
@@ -462,9 +494,9 @@ public class CDNPurgeManagerImplTest {
 		).thenThrow(
 			new IOException()
 		).thenReturn(
-			new CDNPurgeResponse(0, 429)
+			429
 		).thenReturn(
-			new CDNPurgeResponse(0, 403)
+			403
 		);
 
 		String cacheTag2 = RandomTestUtil.randomString();
@@ -473,8 +505,8 @@ public class CDNPurgeManagerImplTest {
 			Arrays.asList(cacheTag2), _COMPANY_ID);
 
 		_flushScheduledPurge(_COALESCE_WINDOW);
-		_flushScheduledPurge(1000, true);
-		_flushScheduledPurge(2000, true);
+		_flushScheduledPurge(1000);
+		_flushScheduledPurge(2000);
 
 		Mockito.verify(
 			_cdnProvider, Mockito.times(3)
@@ -488,7 +520,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.anyLong(), Mockito.anyBoolean())
 		).thenReturn(
-			new CDNPurgeResponse(0, 503)
+			503
 		);
 
 		String cacheTag3 = RandomTestUtil.randomString();
@@ -504,7 +536,7 @@ public class CDNPurgeManagerImplTest {
 			RandomTestUtil.randomString()
 		);
 
-		_flushScheduledPurge(1000, true);
+		_flushScheduledPurge(1000);
 
 		Mockito.verify(
 			_cdnProvider
@@ -513,42 +545,13 @@ public class CDNPurgeManagerImplTest {
 		);
 
 		Mockito.verifyNoInteractions(_scheduledExecutorService);
-
-		Mockito.when(
-			_cdnProvider.getKey()
-		).thenReturn(
-			_PROVIDER_KEY
-		);
-
-		long retryAfterMillis = RandomTestUtil.randomInt(1, 60) * 1000L;
-
-		Mockito.when(
-			_cdnProvider.purgeByCacheTags(
-				Mockito.any(), Mockito.anyLong(), Mockito.anyBoolean())
-		).thenReturn(
-			new CDNPurgeResponse(retryAfterMillis, 503)
-		);
-
-		String cacheTag4 = RandomTestUtil.randomString();
-
-		_cdnPurgeManagerImpl.purgeByCacheTags(
-			Arrays.asList(cacheTag4), _COMPANY_ID);
-
-		_flushScheduledPurge(_COALESCE_WINDOW);
-		_flushScheduledPurge(retryAfterMillis, true);
-
-		Mockito.verify(
-			_cdnProvider, Mockito.times(2)
-		).purgeByCacheTags(
-			Arrays.asList(cacheTag4), _COMPANY_ID, true
-		);
 	}
 
 	@FeatureFlag(enable = false, value = "LPD-107638")
 	@Test
 	@TestInfo("LPD-118900")
 	public void testPurgeByCacheTagsWithFeatureFlagDisabled() {
-		_cdnPurgeManagerImpl.purge(_COMPANY_ID);
+		_cdnPurgeManagerImpl.purgeAll(_COMPANY_ID);
 		_cdnPurgeManagerImpl.purgeByCacheTags(
 			Arrays.asList(
 				RandomTestUtil.randomString(), RandomTestUtil.randomString()),
@@ -564,7 +567,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(true))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		String cacheTag1 = RandomTestUtil.randomString();
@@ -626,39 +629,6 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider
 		).purgeByCacheTags(
 			Arrays.asList(cacheTag3, cacheTag4), _COMPANY_ID, true
-		);
-
-		Mockito.verifyNoInteractions(_scheduledExecutorService);
-	}
-
-	@Test
-	@TestInfo("LPD-118900")
-	public void testPurgeByCacheTagsWithOverlappingPurge() throws Exception {
-		Mockito.when(
-			_cdnProvider.purge(_COMPANY_ID)
-		).thenReturn(
-			new CDNPurgeResponse(0, 200)
-		);
-
-		_cdnPurgeManagerImpl.purgeByCacheTags(
-			Arrays.asList(
-				RandomTestUtil.randomString(), RandomTestUtil.randomString()),
-			_COMPANY_ID);
-		_cdnPurgeManagerImpl.purge(_COMPANY_ID);
-
-		_flushScheduledPurge(_COALESCE_WINDOW);
-		_flushScheduledPurge(_COALESCE_WINDOW);
-
-		Mockito.verify(
-			_cdnProvider
-		).purge(
-			_COMPANY_ID
-		);
-
-		Mockito.verify(
-			_cdnProvider, Mockito.never()
-		).purgeByCacheTags(
-			Mockito.any(), Mockito.anyLong(), Mockito.anyBoolean()
 		);
 
 		Mockito.verifyNoInteractions(_scheduledExecutorService);
@@ -780,7 +750,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.anyBoolean())
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		long groupId = RandomTestUtil.randomLong();
@@ -836,7 +806,7 @@ public class CDNPurgeManagerImplTest {
 			_cdnProvider.purgeByCacheTags(
 				Mockito.any(), Mockito.eq(_COMPANY_ID), Mockito.eq(false))
 		).thenReturn(
-			new CDNPurgeResponse(0, 200)
+			200
 		);
 
 		long plid = RandomTestUtil.randomLong();
@@ -884,31 +854,19 @@ public class CDNPurgeManagerImplTest {
 	}
 
 	private void _flushScheduledPurge(long delay) {
-		_flushScheduledPurge(delay, false);
-	}
-
-	private void _flushScheduledPurge(long delay, boolean jittered) {
-		ArgumentCaptor<Long> delayArgumentCaptor = ArgumentCaptor.forClass(
-			Long.class);
-		ArgumentCaptor<Runnable> runnableArgumentCaptor =
-			ArgumentCaptor.forClass(Runnable.class);
+		ArgumentCaptor<Runnable> argumentCaptor = ArgumentCaptor.forClass(
+			Runnable.class);
 
 		Mockito.verify(
 			_scheduledExecutorService
 		).schedule(
-			runnableArgumentCaptor.capture(), delayArgumentCaptor.capture(),
+			argumentCaptor.capture(), Mockito.eq(delay),
 			Mockito.eq(TimeUnit.MILLISECONDS)
 		);
 
-		long actualDelay = delayArgumentCaptor.getValue();
-
-		long maxDelay = jittered ? delay + (delay / 2) : delay;
-
-		Assert.assertTrue((actualDelay >= delay) && (actualDelay <= maxDelay));
-
 		Mockito.clearInvocations(_scheduledExecutorService);
 
-		Runnable runnable = runnableArgumentCaptor.getValue();
+		Runnable runnable = argumentCaptor.getValue();
 
 		runnable.run();
 	}
