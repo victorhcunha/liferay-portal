@@ -13,6 +13,7 @@ import com.liferay.petra.process.ProcessConfig;
 import com.liferay.petra.process.ProcessExecutor;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dependency.manager.DependencyManagerSyncUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -226,8 +227,19 @@ public class Sidecar {
 		_processChannel = processChannel;
 		_restartFutureListener = futureListener;
 
-		_sidecarClassDataSharingArchive.dumpIfNeeded(
-			bootstrapClassPath, sidecarJVMOptions, _getModuleArguments());
+		ProcessChannel<Serializable> startedProcessChannel = processChannel;
+
+		// The dump uses CPU and memory that the portal needs to start, so it
+		// waits until the portal is started
+
+		DependencyManagerSyncUtil.registerSyncCallable(
+			() -> {
+				_dumpSharedArchive(
+					bootstrapClassPath, startedProcessChannel,
+					sidecarJVMOptions);
+
+				return null;
+			});
 	}
 
 	public void stop() {
@@ -268,7 +280,7 @@ public class Sidecar {
 			_processChannel = null;
 		}
 
-		_sidecarClassDataSharingArchive.cancelDump();
+		_cancelSharedArchiveDump();
 
 		PathUtil.deleteDir(_sidecarTempPath);
 	}
@@ -281,6 +293,10 @@ public class Sidecar {
 			processChannel.getProcessNoticeableFuture();
 
 		noticeableFuture.addFutureListener(futureListener);
+	}
+
+	private synchronized void _cancelSharedArchiveDump() {
+		_sidecarClassDataSharingArchive.cancelDump();
 	}
 
 	private String _createClasspath(
@@ -326,6 +342,20 @@ public class Sidecar {
 		).setRuntimeClassPath(
 			runtimeClassPath
 		).build();
+	}
+
+	private synchronized void _dumpSharedArchive(
+		String bootstrapClassPath, ProcessChannel<Serializable> processChannel,
+		List<String> sidecarJVMOptions) {
+
+		// The sidecar may be stopped or restarted before the portal is started
+
+		if (_processChannel != processChannel) {
+			return;
+		}
+
+		_sidecarClassDataSharingArchive.dumpIfNeeded(
+			bootstrapClassPath, sidecarJVMOptions, _getModuleArguments());
 	}
 
 	private boolean _fileNameContains(Path path, String s) {
